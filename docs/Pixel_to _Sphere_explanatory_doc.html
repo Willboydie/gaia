@@ -1,0 +1,1108 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Pixel to Sphere</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: lab-bench figure. Two linked views (camera image + 3D scene) on top, controls under them,
+   then the four steps as a worked derivation. Each vector keeps one colour everywhere: d amber, C blue, X magenta, n green. */
+:root {
+  --bg: #eef1f4;
+  --surface: #ffffff;
+  --sunken: #f5f7f9;
+  --ink: #15202b;
+  --muted: #5a6774;
+  --line: #d3dae1;
+  --ui: #1f4f7a;
+  --ray: #c26400;
+  --centre: #1f5fd6;
+  --hit: #ae1fbf;
+  --normal: #03845d;
+  --warn: #b42318;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1318; --surface: #151c23; --sunken: #111820; --ink: #e2e8ee; --muted: #93a1ae; --line: #29343f;
+    --ui: #8cb8e6; --ray: #f5a524; --centre: #6aa6ff; --hit: #e77cf5; --normal: #3fd3a0; --warn: #ff7a6b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1318; --surface: #151c23; --sunken: #111820; --ink: #e2e8ee; --muted: #93a1ae; --line: #29343f;
+  --ui: #8cb8e6; --ray: #f5a524; --centre: #6aa6ff; --hit: #e77cf5; --normal: #3fd3a0; --warn: #ff7a6b;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.wrap {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+  display: grid;
+  gap: 20px;
+}
+header { display: grid; gap: 6px; max-width: 72ch; }
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+h1 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(28px, 4vw, 40px);
+  line-height: 1.1;
+  margin: 0;
+  text-wrap: balance;
+}
+h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 18px;
+  margin: 0;
+  text-wrap: balance;
+}
+p { margin: 0; }
+.lede { color: var(--muted); font-size: 16px; }
+.mono { font-family: var(--font-mono); }
+
+/* vector colour chips */
+.v { font-family: var(--font-mono); font-weight: 500; white-space: nowrap; }
+.v-d { color: var(--ray); }
+.v-C { color: var(--centre); }
+.v-X { color: var(--hit); }
+.v-n { color: var(--normal); }
+
+/* figures */
+.figs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.fig {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-width: 0;
+}
+.fig-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.fig-head .hint { font-size: 12.5px; color: var(--muted); }
+canvas { display: block; width: 100%; max-width: 100%; aspect-ratio: 4 / 3; touch-action: none; }
+#img { cursor: crosshair; background: #1d2329; }
+#scene { cursor: grab; background: var(--surface); }
+#scene:active { cursor: grabbing; }
+canvas:focus-visible { outline: 2px solid var(--ui); outline-offset: -2px; }
+.legend {
+  display: flex; flex-wrap: wrap; gap: 6px 16px;
+  padding: 9px 14px; border-top: 1px solid var(--line);
+  font-size: 12.5px; color: var(--muted);
+}
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+/* controls */
+.controls {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: grid;
+  gap: 14px;
+}
+.sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 22px; }
+.ctl { display: grid; gap: 2px; min-width: 0; }
+.ctl label { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); }
+.ctl output { font-family: var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+input[type="range"] { width: 100%; accent-color: var(--ui); }
+.row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.row .lbl { font-size: 13px; color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label {
+  padding: 6px 12px; font-size: 13px; cursor: pointer; color: var(--muted);
+  border-right: 1px solid var(--line);
+}
+.seg label:last-of-type { border-right: 0; }
+.seg input:checked + label { background: var(--ui); color: var(--surface); }
+.seg input:focus-visible + label { outline: 2px solid var(--ui); outline-offset: -2px; }
+button {
+  font: inherit; font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--sunken);
+  color: var(--ink);
+  cursor: pointer;
+}
+button:hover { border-color: var(--ui); }
+button:focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }
+
+/* steps */
+.steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.step {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px 18px;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-width: 0;
+}
+.step-top { display: flex; gap: 12px; align-items: baseline; }
+.num {
+  font-family: var(--font-mono); font-size: 12px; color: var(--muted);
+  border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px;
+}
+.eq {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  white-space: nowrap;
+  line-height: 1.8;
+}
+.plain { color: var(--muted); font-size: 14px; }
+dl.vals {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 14px;
+  font-size: 13.5px;
+}
+dl.vals dt { color: var(--muted); }
+dl.vals dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.flag { color: var(--warn); font-size: 13.5px; }
+.ok { color: var(--normal); }
+
+/* edge panel */
+.edge {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 18px;
+  align-items: center;
+}
+.edge .txt { display: grid; gap: 8px; max-width: 60ch; }
+#plot { aspect-ratio: 16 / 7; cursor: default; touch-action: auto; }
+.foot { font-size: 12.5px; color: var(--muted); max-width: 90ch; }
+
+/* primer: the three ideas */
+.primer { display: grid; gap: 14px; }
+.primer > p { max-width: 75ch; color: var(--muted); }
+.ideas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.idea {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+}
+.idea .pic { background: var(--sunken); border-bottom: 1px solid var(--line); padding: 10px; display: grid; place-items: center; min-height: 170px; }
+.idea .pic svg { width: 100%; max-width: 360px; height: auto; display: block; }
+.idea .body { padding: 14px 16px 16px; display: grid; gap: 8px; align-content: start; font-size: 14.5px; }
+.idea .body p { color: var(--ink); }
+.idea .body .aside { color: var(--muted); font-size: 13.5px; }
+.idea h3 { font-family: var(--font-display); font-weight: 600; font-size: 17px; margin: 0; text-wrap: balance; }
+.answer {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--normal);
+  border-radius: 10px;
+  padding: 14px 18px;
+  display: grid;
+  gap: 8px;
+  max-width: none;
+}
+.answer p { max-width: 95ch; }
+.answer ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; max-width: 95ch; }
+svg text { font-family: var(--font-mono); font-size: 11px; fill: var(--muted); }
+svg .t-ink { fill: var(--ink); }
+svg .t-ray { fill: var(--ray); }
+svg .t-centre { fill: var(--centre); }
+svg .t-hit { fill: var(--hit); }
+svg .t-normal { fill: var(--normal); }
+svg .l-muted { stroke: var(--muted); fill: none; }
+svg .l-line { stroke: var(--line); fill: none; }
+svg .l-ray { stroke: var(--ray); fill: none; }
+svg .l-centre { stroke: var(--centre); fill: none; }
+svg .l-normal { stroke: var(--normal); fill: none; }
+svg .f-ray { fill: var(--ray); }
+svg .f-hit { fill: var(--hit); }
+svg .f-centre { fill: var(--centre); }
+svg .f-normal { fill: var(--normal); }
+svg .f-ink { fill: var(--ink); }
+svg .f-surface { fill: var(--surface); }
+svg .f-globe { fill: var(--centre); fill-opacity: 0.08; }
+.matrix { display: inline-grid; grid-template-columns: repeat(3, auto); gap: 2px 14px; padding: 2px 10px; border-left: 2px solid var(--ink); border-right: 2px solid var(--ink); border-radius: 4px; vertical-align: middle; text-align: center; }
+
+@media (max-width: 960px) {
+  .ideas { grid-template-columns: 1fr; }
+}
+@media (max-width: 860px) {
+  .figs, .steps, .edge { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Task 3 · Rotation estimation · Step 1</div>
+    <h1>From a pixel to a direction on the globe</h1>
+    <p class="lede">Every tracked pixel is lifted onto a 3D sphere of radius 1. We shoot a ray from the camera through the pixel, find where it first hits the globe, and keep the unit vector from the globe's centre to that point. Drag the amber pixel on the image, or drag the 3D scene to orbit it.</p>
+  </header>
+
+  <section class="primer" aria-label="Background ideas">
+    <h2>Three ideas to read first</h2>
+    <p>A single photo is flat: it records which direction light came from, not how far it travelled. These three ideas show how we get a 3D point back anyway.</p>
+    <div class="ideas">
+      <article class="idea">
+        <div class="pic">
+          <svg viewBox="0 0 320 150" role="img" aria-label="Several objects at different distances along one ray all land on the same pixel">
+            <defs><marker id="ahA" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="f-ray"/></marker></defs>
+            <line x1="30" y1="95" x2="312" y2="95" class="l-line" stroke-width="1.2" stroke-dasharray="5 4"/>
+            <text x="306" y="110" text-anchor="middle">z</text>
+            <rect x="6" y="84" width="20" height="22" rx="3" class="l-muted" stroke-width="1.5"/>
+            <line x1="80" y1="38" x2="80" y2="132" class="l-muted" stroke-width="2"/>
+            <text x="80" y="146" text-anchor="middle">image plane</text>
+            <line x1="30" y1="95" x2="312" y2="20" class="l-ray" stroke-width="1.6"/>
+            <line x1="30" y1="95" x2="66" y2="85.4" class="l-ray" stroke-width="3.2" marker-end="url(#ahA)"/>
+            <text x="50" y="80" class="t-ray" style="font-size:13px;font-weight:500">d</text>
+            <circle cx="80" cy="81.7" r="4" class="f-ray"/>
+            <text x="86" y="70" class="t-ray">pixel (u, v)</text>
+            <circle cx="150" cy="63.1" r="4" class="f-hit"/>
+            <circle cx="220" cy="44.5" r="7" class="f-hit"/>
+            <circle cx="290" cy="25.9" r="10" class="f-hit"/>
+            <text x="162" y="76">near and small, or</text>
+            <text x="162" y="89">far and big: same pixel</text>
+            <circle cx="30" cy="95" r="3" class="f-ink"/>
+            <text x="4" y="124">camera</text>
+          </svg>
+        </div>
+        <div class="body">
+          <h3>A pixel gives a direction, not a point</h3>
+          <p>Everything on one straight line through the camera lands on the same pixel. So a pixel tells you <em>which way</em> to look, but not <em>how far</em>.</p>
+          <p>We store that direction as <span class="v v-d">d</span>: an arrow of length 1 pointing from the camera through the pixel. Any 3D point that appears at the pixel is <span class="v">t·<span class="v-d">d</span></span> for some distance t &gt; 0. The photo alone cannot tell us t.</p>
+          <p class="aside">Coordinates are in the camera's own frame: x to the right, y down, z straight out of the lens, camera at (0, 0, 0).</p>
+        </div>
+      </article>
+
+      <article class="idea">
+        <div class="pic">
+          <svg viewBox="0 0 320 165" role="img" aria-label="Side view of a pinhole camera showing similar triangles between focal length and point depth">
+            <line x1="30" y1="120" x2="312" y2="120" class="l-line" stroke-width="1.2" stroke-dasharray="5 4"/>
+            <line x1="110" y1="40" x2="110" y2="138" class="l-muted" stroke-width="2"/>
+            <text x="110" y="32" text-anchor="middle">image plane</text>
+            <line x1="30" y1="120" x2="290" y2="40" class="l-ray" stroke-width="1.6"/>
+            <line x1="290" y1="40" x2="290" y2="120" class="l-muted" stroke-width="1.2" stroke-dasharray="3 3"/>
+            <text x="298" y="84">X</text>
+            <circle cx="290" cy="40" r="5" class="f-hit"/>
+            <text x="282" y="30" text-anchor="end" class="t-hit">point P</text>
+            <line x1="110" y1="95.4" x2="110" y2="120" class="l-ray" stroke-width="3.5"/>
+            <circle cx="110" cy="95.4" r="3.5" class="f-ray"/>
+            <text x="116" y="104" class="t-ray">u − cₓ</text>
+            <circle cx="110" cy="120" r="2.5" class="f-ink"/>
+            <text x="116" y="128" style="font-size:10px">principal point</text>
+            <circle cx="30" cy="120" r="3" class="f-ink"/>
+            <text x="30" y="112" text-anchor="middle">camera</text>
+            <line x1="30" y1="138" x2="110" y2="138" class="l-muted" stroke-width="1"/>
+            <line x1="30" y1="134" x2="30" y2="142" class="l-muted"/><line x1="110" y1="134" x2="110" y2="142" class="l-muted"/>
+            <text x="70" y="134" text-anchor="middle" class="t-ink">f</text>
+            <line x1="30" y1="155" x2="290" y2="155" class="l-muted" stroke-width="1"/>
+            <line x1="30" y1="151" x2="30" y2="159" class="l-muted"/><line x1="290" y1="151" x2="290" y2="159" class="l-muted"/>
+            <text x="200" y="151" text-anchor="middle" class="t-ink">Z</text>
+          </svg>
+        </div>
+        <div class="body">
+          <h3>K: the camera's own numbers</h3>
+          <p>K is the <strong>intrinsic matrix</strong>. It holds two things about the camera and lens, measured once by calibration (for example a checkerboard and <span class="mono">cv2.calibrateCamera</span>):</p>
+          <p style="text-align:center" class="mono"><span>K = </span><span class="matrix"><span>f</span><span>0</span><span>cₓ</span><span>0</span><span>f</span><span>c_y</span><span>0</span><span>0</span><span>1</span></span></p>
+          <p><strong>f</strong>, the focal length in pixels: how strongly the lens magnifies. <strong>(cₓ, c_y)</strong>, the principal point: the pixel where the lens's central axis hits the sensor, usually near the image centre.</p>
+          <p>By similar triangles, a point at sideways offset X and depth Z lands at u = f·X/Z + cₓ (and the same for v with Y). K⁻¹ runs this backwards: x = (u − cₓ)/f, y = (v − c_y)/f gives the point (x, y, 1). Scaling that to length 1 gives <span class="v v-d">d</span>.</p>
+          <p class="aside">Real calibration gives separate f<sub>x</sub> and f<sub>y</sub> plus lens distortion. Remove distortion first (<span class="mono">cv2.undistortPoints</span>), then apply K⁻¹.</p>
+        </div>
+      </article>
+
+      <article class="idea">
+        <div class="pic">
+          <svg viewBox="0 0 320 168" role="img" aria-label="Right triangle from the camera to the edge of the globe giving D equals one over sine alpha, and a ray entering the globe at X">
+            <defs><marker id="ahC" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="f-normal"/></marker></defs>
+            <circle cx="250" cy="95" r="50" class="f-globe"/>
+            <circle cx="250" cy="95" r="50" class="l-muted" stroke-width="1.4"/>
+            <line x1="24" y1="95" x2="238.9" y2="46.3" class="l-muted" stroke-width="1.2" stroke-dasharray="4 3"/>
+            <line x1="24" y1="95" x2="238.9" y2="143.7" class="l-muted" stroke-width="1.2" stroke-dasharray="4 3"/>
+            <text x="98" y="68" transform="rotate(-12.8 98 68)" style="font-size:10px">edge of the disc</text>
+            <line x1="24" y1="95" x2="250" y2="95" class="l-centre" stroke-width="1.5" stroke-dasharray="6 4"/>
+            <text x="150" y="90" text-anchor="middle" class="t-centre" style="font-weight:500">D</text>
+            <line x1="250" y1="95" x2="238.9" y2="46.3" class="l-muted" stroke-width="1.6"/>
+            <text x="252" y="68" class="t-ink" style="font-weight:500">1</text>
+            <polyline points="231.1,48.1 232.9,55.9 240.7,54.1" class="l-muted" stroke-width="1"/>
+            <path d="M 74 95 A 50 50 0 0 0 72.75 83.9" class="l-muted" stroke-width="1.2"/>
+            <text x="79" y="92" class="t-ink" style="font-size:12px">α</text>
+            <line x1="24" y1="95" x2="203.5" y2="113.9" class="l-ray" stroke-width="1.8"/>
+            <line x1="203.5" y1="113.9" x2="291.6" y2="123.1" class="l-ray" stroke-width="1.3" stroke-dasharray="3 3"/>
+            <text x="58" y="113" class="t-ray" style="font-weight:500">d</text>
+            <line x1="250" y1="95" x2="206" y2="112.9" class="l-normal" stroke-width="2.2" marker-end="url(#ahC)"/>
+            <text x="234" y="118" class="t-normal" style="font-weight:500">n</text>
+            <circle cx="203.5" cy="113.9" r="4" class="f-hit"/>
+            <text x="198" y="128" text-anchor="end" class="t-hit">X (near, t)</text>
+            <circle cx="291.6" cy="123.1" r="3.5" class="f-surface"/>
+            <circle cx="291.6" cy="123.1" r="3.5" class="l-ray" stroke-width="1.3"/>
+            <text x="292" y="139" text-anchor="middle">t₂ (far)</text>
+            <circle cx="250" cy="95" r="3.5" class="f-centre"/>
+            <text x="258" y="99" class="t-centre" style="font-weight:500">C</text>
+            <circle cx="24" cy="95" r="3" class="f-ink"/>
+            <text x="24" y="114" text-anchor="middle">camera</text>
+            <text x="160" y="161" text-anchor="middle" class="t-ink">sin α = 1 / D  ⇒  D = 1 / sin α</text>
+          </svg>
+        </div>
+        <div class="body">
+          <h3>Knowing it's a sphere fills in the depth</h3>
+          <p><strong>How far away is the globe?</strong> We call its radius 1 and measure everything in globe radii. The rays that just graze the globe form the edge of the disc in the image. Each grazing ray meets the radius at a right angle, so the triangle camera, edge point, centre has a right angle. With α the angle between the grazing ray and the ray to the centre, sin α = 1 / D. A small disc (small α) means far away.</p>
+          <p><strong>How far along the ray is the surface point?</strong> The point is on the ray, so it is t·<span class="v-d">d</span>. It is also on the globe, so it is exactly 1 from the centre: |t·<span class="v-d">d</span> − <span class="v-C">C</span>| = 1. Only two values of t satisfy both: where the ray enters the globe and where it leaves. The camera sees the entry point, so we take the smaller one.</p>
+        </div>
+      </article>
+    </div>
+
+    <div class="answer">
+      <h2>So is it the sphere that makes 3D possible?</h2>
+      <p>Yes. A single image only gives a direction for each pixel. Depth comes from what we assume about the scene: the object is a sphere, and its silhouette tells us where the sphere is. Each pixel's ray is then cut by a known surface, and that fixes the 3D point. In practice this means:</p>
+      <ul>
+        <li>We never learn the true size in metres. A globe twice as big and twice as far gives the same image. That doesn't matter, because a rotation angle has no units, so ω comes out the same.</li>
+        <li>We need K to turn pixels into directions, and a clean mask to find the centre and the angle α.</li>
+        <li>If the object were not a sphere (a dent, a stand, a bulge), the surface points would come out wrong by the size of that error.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="figs" aria-label="Linked views">
+    <figure class="fig" style="margin:0">
+      <div class="fig-head">
+        <h2>Camera image</h2>
+        <span class="hint">Drag to move the pixel · arrow keys nudge it</span>
+      </div>
+      <canvas id="img" tabindex="0" aria-label="Rendered camera image of the globe. Drag to choose the pixel."></canvas>
+      <div class="legend">
+        <span><i class="sw" style="background:#f5a524"></i>pixel (u, v)</span>
+        <span><i class="sw" style="background:#6aa6ff"></i>centre used for ĉ</span>
+        <span><i class="sw" style="background:#9aa5b1"></i>other centre estimate</span>
+        <span><i class="sw" style="background:#3fd3a0"></i>n, drawn as a pin</span>
+      </div>
+    </figure>
+    <figure class="fig" style="margin:0">
+      <div class="fig-head">
+        <h2>Camera frame, in 3D</h2>
+        <span class="hint">Drag to orbit · double-click to reset view</span>
+      </div>
+      <canvas id="scene" tabindex="0" aria-label="3D view of the camera, image plane, ray and globe. Drag to orbit."></canvas>
+      <div class="legend">
+        <span><i class="sw" style="background:var(--ray)"></i>ray d</span>
+        <span><i class="sw" style="background:var(--centre)"></i>centre C</span>
+        <span><i class="sw" style="background:var(--hit)"></i>hit X</span>
+        <span><i class="sw" style="background:var(--normal)"></i>unit vector n</span>
+        <span><i class="sw" style="background:var(--muted)"></i>silhouette cone</span>
+      </div>
+    </figure>
+  </section>
+
+  <section class="controls" aria-label="Scene controls">
+    <div class="sliders">
+      <div class="ctl"><label for="f">Focal length f <output id="o-f"></output></label><input id="f" type="range" min="400" max="1600" step="10"></div>
+      <div class="ctl"><label for="dist">Distance to centre |C| <output id="o-dist"></output></label><input id="dist" type="range" min="1.8" max="12" step="0.1"></div>
+      <div class="ctl"><label for="az">Globe left / right <output id="o-az"></output></label><input id="az" type="range" min="-20" max="20" step="1"></div>
+      <div class="ctl"><label for="el">Globe up / down <output id="o-el"></output></label><input id="el" type="range" min="-15" max="15" step="1"></div>
+      <div class="ctl"><label for="spin">Globe spin <output id="o-spin"></output></label><input id="spin" type="range" min="0" max="360" step="1"></div>
+    </div>
+    <div class="row">
+      <span class="lbl">Centre from</span>
+      <div class="seg" role="radiogroup" aria-label="How the sphere centre is estimated">
+        <input type="radio" name="mode" id="m-centroid" value="centroid"><label for="m-centroid">Mask centroid + radius</label>
+        <input type="radio" name="mode" id="m-cone" value="cone"><label for="m-cone">Ellipse fit (cone axis)</label>
+      </div>
+      <span class="lbl" style="margin-left:auto">Try</span>
+      <button type="button" data-preset="typical">Typical setup</button>
+      <button type="button" data-preset="wide">Close and off-centre</button>
+      <button type="button" data-preset="edge">Pixel near the edge</button>
+    </div>
+  </section>
+
+  <section class="steps" aria-label="The four steps">
+    <article class="step">
+      <div class="step-top"><span class="num">1</span><h2>Ray through the pixel</h2></div>
+      <div class="eq"><span class="v v-d">d</span> = normalise( K⁻¹ [u, v, 1]ᵀ )</div>
+      <p class="plain">Subtract the principal point and divide by f: that is all K⁻¹ does here. The result (x, y, 1) is where the ray crosses the plane one unit in front of the camera. Dividing by its length gives <span class="v-d">d</span>, the unit arrow from the camera through the pixel. Every point that shows up at this pixel is t·<span class="v-d">d</span>; we don't know t yet.</p>
+      <dl class="vals">
+        <dt>pixel (u, v)</dt><dd id="s1-uv"></dd>
+        <dt>K: f, (cₓ, c_y)</dt><dd id="s1-k"></dd>
+        <dt>K⁻¹ [u, v, 1]ᵀ</dt><dd id="s1-p"></dd>
+        <dt><span class="v v-d">d</span></dt><dd id="s1-d" class="v-d"></dd>
+      </dl>
+    </article>
+
+    <article class="step">
+      <div class="step-top"><span class="num">2</span><h2>Where is the globe's centre?</h2></div>
+      <div class="eq"><span class="v v-C">C</span> = D · ĉ,&nbsp;&nbsp; D = 1 / sin α</div>
+      <p class="plain" id="s2-plain"></p>
+      <dl class="vals">
+        <dt>centre pixel (u₀, v₀)</dt><dd id="s2-uv"></dd>
+        <dt>ĉ</dt><dd id="s2-chat"></dd>
+        <dt>half-angle α</dt><dd id="s2-alpha"></dd>
+        <dt>D = 1 / sin α</dt><dd id="s2-D"></dd>
+        <dt><span class="v v-C">C</span></dt><dd id="s2-C" class="v-C"></dd>
+        <dt>error vs true centre</dt><dd id="s2-err"></dd>
+      </dl>
+    </article>
+
+    <article class="step">
+      <div class="step-top"><span class="num">3</span><h2>First hit on the sphere</h2></div>
+      <div class="eq">t = (<span class="v v-d">d</span>·<span class="v v-C">C</span>) − √( (<span class="v v-d">d</span>·<span class="v v-C">C</span>)² − |<span class="v v-C">C</span>|² + 1 ),&nbsp;&nbsp; <span class="v v-X">X</span> = t <span class="v v-d">d</span></div>
+      <p class="plain">This is where the depth comes from. t is the distance from the camera to the surface point, in globe radii. The point must be on the ray (t·d) and on the globe (exactly 1 from C), so |t·d − C| = 1. Squaring gives t² − 2(d·C)t + |C|² − 1 = 0, a quadratic with two roots: where the ray enters the globe and where it leaves. The camera sees the entry point, so we take the smaller root. If Δ &lt; 0 the ray misses the globe.</p>
+      <dl class="vals">
+        <dt>b = d · C</dt><dd id="s3-b"></dd>
+        <dt>Δ = b² − |C|² + 1</dt><dd id="s3-disc"></dd>
+        <dt>t = b − √Δ (near)</dt><dd id="s3-t"></dd>
+        <dt>t₂ = b + √Δ (far, unused)</dt><dd id="s3-t2"></dd>
+        <dt><span class="v v-X">X</span></dt><dd id="s3-X" class="v-X"></dd>
+      </dl>
+      <p class="flag" id="s3-flag" hidden></p>
+    </article>
+
+    <article class="step">
+      <div class="step-top"><span class="num">4</span><h2>Unit vector from the centre</h2></div>
+      <div class="eq"><span class="v v-n">n</span> = <span class="v v-X">X</span> − <span class="v v-C">C</span>&nbsp;&nbsp; (already unit length, since R = 1)</div>
+      <p class="plain">This is the output: which way the surface point faces from the globe's centre. Because it is measured from the centre, it doesn't change when the globe swings sideways, only when the surface turns. Step 4 of the plan compares these vectors between a keyframe and the current frame to find the rotation.</p>
+      <dl class="vals">
+        <dt><span class="v v-n">n</span></dt><dd id="s4-n" class="v-n"></dd>
+        <dt>|n|</dt><dd id="s4-len"></dd>
+        <dt>weight w = −n · d</dt><dd id="s4-w"></dd>
+        <dt>1 px tracking error moves n by</dt><dd id="s4-sens"></dd>
+        <dt>error vs true n</dt><dd id="s4-err"></dd>
+      </dl>
+    </article>
+  </section>
+
+  <section class="edge" aria-label="Why the silhouette edge is unreliable">
+    <div class="txt">
+      <h2>Why we stay inside 70 % of the radius</h2>
+      <p class="plain">Near the silhouette the ray grazes the globe, so a small pixel error slides the hit point a long way round the surface. The curve shows how far n moves for a 1 px error, along the line from the disc centre through your pixel.</p>
+      <p class="plain">At 70 % of the radius the error is about 1.4× the centre value. Past 95 % it is more than 3×, and right at the edge it has no bound. The weight w = −n·d falls to 0 at the edge, which is why Step 4 of the plan uses it to downweight those points.</p>
+    </div>
+    <canvas id="plot" aria-label="Plot of degrees on the globe per pixel of error against distance from the disc centre"></canvas>
+  </section>
+
+  <p class="foot">Camera frame follows OpenCV: x right, y down, z forward, camera at the origin. The globe has radius R = 1, so every length is in globe radii; scale cancels out of the angular velocity. The image is a 1280 × 960 render from a pinhole camera with the principal point at the image centre. "Error vs true" compares against the exact sphere used to render the image, which the real pipeline never sees.</p>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var W = 1280, H = 960, S = 2, RW = W / S, RH = H / S;
+  var DEG = Math.PI / 180;
+  var DEFAULTS = { f: 900, dist: 3.4, az: 10, el: 5, spin: 35, tilt: 20, mode: "centroid", relU: 0.42, relV: -0.38, yaw: 52, pitch: 20 };
+  var st = Object.assign({}, DEFAULTS);
+
+  /* ---------- vector helpers ---------- */
+  function add(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+  function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+  function mul(a, s) { return [a[0] * s, a[1] * s, a[2] * s]; }
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function len(a) { return Math.sqrt(dot(a, a)); }
+  function nrm(a) { var l = len(a); return [a[0] / l, a[1] / l, a[2] / l]; }
+  function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function angDeg(a, b) { return Math.acos(Math.max(-1, Math.min(1, dot(nrm(a), nrm(b))))) / DEG; }
+  function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
+  function rotX(p, a) { var c = Math.cos(a), s = Math.sin(a); return [p[0], c * p[1] - s * p[2], s * p[1] + c * p[2]]; }
+  function rotY(p, a) { var c = Math.cos(a), s = Math.sin(a); return [c * p[0] + s * p[2], p[1], -s * p[0] + c * p[2]]; }
+  function camToBody(n) { return rotY(rotX(n, -st.tilt * DEG), st.spin * DEG); }
+  function bodyToCam(p) { return rotX(rotY(p, -st.spin * DEG), st.tilt * DEG); }
+
+  /* ---------- formatting ---------- */
+  function fmt(x, dp) {
+    if (!isFinite(x)) return "∞";
+    var s = x.toFixed(dp == null ? 3 : dp);
+    if (/^-0\.?0*$/.test(s)) s = s.slice(1);
+    return s.replace("-", "−");
+  }
+  function fv(v, dp) { return "(" + v.map(function (x) { return fmt(x, dp); }).join(", ") + ")"; }
+
+  /* ---------- geometry ---------- */
+  function trueCentre() {
+    var a = st.az * DEG, e = st.el * DEG;
+    return mul([Math.cos(e) * Math.sin(a), -Math.sin(e), Math.cos(e) * Math.cos(a)], st.dist);
+  }
+  function pixelRay(u, v) {
+    var p = [(u - W / 2) / st.f, (v - H / 2) / st.f, 1];
+    return { p: p, d: nrm(p) };
+  }
+  function hit(d, C) {
+    var b = dot(d, C), disc = b * b - dot(C, C) + 1;
+    if (disc < 0) return { b: b, disc: disc, miss: true };
+    var s = Math.sqrt(disc), t = b - s, t2 = b + s, X = mul(d, t);
+    return { b: b, disc: disc, t: t, t2: t2, X: X, X2: mul(d, t2), n: sub(X, C) };
+  }
+  function project(P) { return [st.f * P[0] / P[2] + W / 2, st.f * P[1] / P[2] + H / 2]; }
+  function nAt(u, v, C) { var h = hit(pixelRay(u, v).d, C); return h.miss ? null : h.n; }
+  function sensitivity(u, v, C) {
+    var n0 = nAt(u, v, C), n1 = nAt(u + 1, v, C), n2 = nAt(u, v + 1, C), n3 = nAt(u - 1, v, C), n4 = nAt(u, v - 1, C);
+    if (!n0 || !n1 || !n2 || !n3 || !n4) return Infinity;
+    return Math.max(angDeg(n0, n1), angDeg(n0, n2), angDeg(n0, n3), angDeg(n0, n4));
+  }
+
+  /* ---------- render the "photo" of the globe ---------- */
+  var off = document.createElement("canvas");
+  off.width = RW; off.height = RH;
+  var octx = off.getContext("2d");
+  var imgData = octx.createImageData(RW, RH);
+  var LIGHT = nrm([-0.45, -0.6, -0.66]);
+  var mask = null, lastKey = "";
+
+  function surfaceColour(n, d) {
+    var b = camToBody(n);
+    var lat = Math.asin(clamp(-b[1], -1, 1)), lon = Math.atan2(b[0], -b[2]);
+    var g = Math.sin(2 * lon + 0.5) * Math.cos(lat * 1.5) + 0.55 * Math.sin(5 * lon - 3 * lat + 1.1) +
+            0.35 * Math.cos(9 * lon + 4 * lat) + 0.25 * Math.sin(13 * lat + 2 * lon);
+    var r, gg, bb;
+    if (g > 0.62) { r = 168; gg = 154; bb = 102; }
+    else if (g > 0.52) { r = 120; gg = 140; bb = 96; }
+    else { r = 30; gg = 82; bb = 132; }
+    var latD = lat / DEG, lonD = lon / DEG;
+    var dLat = Math.abs(latD / 15 - Math.round(latD / 15)) * 15;
+    var dLon = Math.abs(lonD / 30 - Math.round(lonD / 30)) * 30 * Math.cos(lat);
+    if (Math.min(dLat, dLon) < 0.7) { r = r * 0.35 + 230 * 0.65; gg = gg * 0.35 + 232 * 0.65; bb = bb * 0.35 + 225 * 0.65; }
+    var diff = Math.max(0, dot(n, LIGHT));
+    var sh = 0.2 + 0.8 * diff;
+    var h = nrm([LIGHT[0] - d[0], LIGHT[1] - d[1], LIGHT[2] - d[2]]);
+    var sp = Math.pow(Math.max(0, dot(n, h)), 70) * 110;
+    return [Math.min(255, r * sh + sp), Math.min(255, gg * sh + sp), Math.min(255, bb * sh + sp)];
+  }
+
+  function renderGlobe(C) {
+    var data = imgData.data, cnt = 0, su = 0, sv = 0, CC = dot(C, C);
+    for (var j = 0; j < RH; j++) {
+      var v = (j + 0.5) * S;
+      for (var i = 0; i < RW; i++) {
+        var u = (i + 0.5) * S;
+        var dx = (u - W / 2) / st.f, dy = (v - H / 2) / st.f, dz = 1;
+        var il = 1 / Math.sqrt(dx * dx + dy * dy + 1);
+        dx *= il; dy *= il; dz *= il;
+        var b = dx * C[0] + dy * C[1] + dz * C[2];
+        var disc = b * b - CC + 1;
+        var k = (j * RW + i) * 4;
+        if (disc < 0) {
+          var rx = (i / RW - 0.5), ry = (j / RH - 0.5);
+          var g = 46 - 30 * (rx * rx + ry * ry);
+          data[k] = g; data[k + 1] = g + 4; data[k + 2] = g + 9; data[k + 3] = 255;
+          continue;
+        }
+        cnt++; su += u; sv += v;
+        var t = b - Math.sqrt(disc);
+        var n = [dx * t - C[0], dy * t - C[1], dz * t - C[2]];
+        var col = surfaceColour(n, [dx, dy, dz]);
+        data[k] = col[0]; data[k + 1] = col[1]; data[k + 2] = col[2]; data[k + 3] = 255;
+      }
+    }
+    octx.putImageData(imgData, 0, 0);
+    return { cnt: cnt, u0: su / cnt, v0: sv / cnt, area: cnt * S * S };
+  }
+
+  /* ---------- the pipeline ---------- */
+  function compute() {
+    var Ct = trueCentre();
+    var key = [st.f, st.dist, st.az, st.el, st.tilt, st.spin].join("|");
+    if (key !== lastKey) { mask = renderGlobe(Ct); lastKey = key; }
+    var rEq = Math.sqrt(mask.area / Math.PI);
+    var projC = project(Ct);
+    var u0, v0, alpha, chat, D;
+    if (st.mode === "centroid") {
+      u0 = mask.u0; v0 = mask.v0;
+      alpha = Math.atan(rEq / st.f);
+      chat = pixelRay(u0, v0).d;
+      D = 1 / Math.sin(alpha);
+    } else {
+      u0 = projC[0]; v0 = projC[1];
+      chat = nrm(Ct); D = len(Ct); alpha = Math.asin(1 / D);
+    }
+    var Ce = mul(chat, D);
+    var u = clamp(mask.u0 + st.relU * rEq, 0, W), v = clamp(mask.v0 + st.relV * rEq, 0, H);
+    var ray = pixelRay(u, v);
+    var h = hit(ray.d, Ce), hT = hit(ray.d, Ct);
+    return {
+      Ct: Ct, Ce: Ce, chat: chat, D: D, alpha: alpha, u0: u0, v0: v0, rEq: rEq, projC: projC,
+      cent: [mask.u0, mask.v0], u: u, v: v, ray: ray, h: h, hT: hT,
+      sens: h.miss ? Infinity : sensitivity(u, v, Ce)
+    };
+  }
+
+  /* ---------- canvas utilities ---------- */
+  function fit(c) {
+    var r = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    var w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    return { w: w, h: h, dpr: dpr };
+  }
+  function tokens() {
+    var cs = getComputedStyle(document.documentElement);
+    function g(n) { return cs.getPropertyValue(n).trim(); }
+    return { surface: g("--surface"), sunken: g("--sunken"), ink: g("--ink"), muted: g("--muted"), line: g("--line"),
+      ray: g("--ray"), centre: g("--centre"), hit: g("--hit"), normal: g("--normal"), warn: g("--warn"), ui: g("--ui"),
+      mono: g("--font-mono") };
+  }
+  function arrow(ctx, a, b, col, lw, head) {
+    var dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = lw; ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    if (L < 1) return;
+    var ux = dx / L, uy = dy / L, hl = Math.min(head, L * 0.6);
+    ctx.beginPath();
+    ctx.moveTo(b[0], b[1]);
+    ctx.lineTo(b[0] - ux * hl - uy * hl * 0.45, b[1] - uy * hl + ux * hl * 0.45);
+    ctx.lineTo(b[0] - ux * hl + uy * hl * 0.45, b[1] - uy * hl - ux * hl * 0.45);
+    ctx.closePath(); ctx.fill();
+  }
+  function label(ctx, text, x, y, col, halo, size, align) {
+    ctx.font = "500 " + size + "px " + T.mono;
+    ctx.textAlign = align || "left"; ctx.textBaseline = "middle";
+    ctx.lineJoin = "round"; ctx.lineWidth = size * 0.35; ctx.strokeStyle = halo; ctx.setLineDash([]);
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = col; ctx.fillText(text, x, y);
+  }
+  function dot2(ctx, p, r, fill, stroke, lw) {
+    ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, Math.PI * 2);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.lineWidth = lw || 1; ctx.strokeStyle = stroke; ctx.setLineDash([]); ctx.stroke(); }
+  }
+
+  var T = null;
+  var cImg = document.getElementById("img"), cScene = document.getElementById("scene"), cPlot = document.getElementById("plot");
+
+  /* ---------- image view ---------- */
+  var PHOTO = { ray: "#f5a524", centre: "#6aa6ff", other: "#9aa5b1", normal: "#3fd3a0", halo: "#11161b", ink: "#e9eef3", faint: "rgba(233,238,243,0.55)" };
+
+  function drawImage(R) {
+    var dim = fit(cImg), ctx = cImg.getContext("2d"), k = dim.w / W, dpr = dim.dpr;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(off, 0, 0, dim.w, dim.h);
+    function P(p) { return [p[0] * k, p[1] * k]; }
+    var fs = 11.5 * dpr;
+
+    // principal point
+    var pp = P([W / 2, H / 2]);
+    ctx.strokeStyle = PHOTO.faint; ctx.lineWidth = 1 * dpr; ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(pp[0] - 7 * dpr, pp[1]); ctx.lineTo(pp[0] + 7 * dpr, pp[1]);
+    ctx.moveTo(pp[0], pp[1] - 7 * dpr); ctx.lineTo(pp[0], pp[1] + 7 * dpr); ctx.stroke();
+    label(ctx, "principal point", pp[0] + 9 * dpr, pp[1] + 10 * dpr, PHOTO.faint, PHOTO.halo, 10 * dpr);
+
+    var cen = P(R.cent), pc = P(R.projC);
+    // equal-area circle and inner 70% ring (image-space operations on the mask)
+    ctx.lineWidth = 1.2 * dpr;
+    if (st.mode === "centroid") {
+      ctx.setLineDash([5 * dpr, 4 * dpr]); ctx.strokeStyle = "rgba(106,166,255,0.8)";
+      ctx.beginPath(); ctx.arc(cen[0], cen[1], R.rEq * k, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.setLineDash([2 * dpr, 4 * dpr]); ctx.strokeStyle = PHOTO.faint;
+    ctx.beginPath(); ctx.arc(cen[0], cen[1], 0.7 * R.rEq * k, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    label(ctx, "inner 70 %", cen[0], cen[1] - 0.7 * R.rEq * k - 9 * dpr, PHOTO.faint, PHOTO.halo, 10 * dpr, "center");
+
+    // the two centre estimates
+    var usingCentroid = st.mode === "centroid";
+    var cA = usingCentroid ? PHOTO.centre : PHOTO.other, cB = usingCentroid ? PHOTO.other : PHOTO.centre;
+    dot2(ctx, cen, 6 * dpr, null, cA, 2 * dpr);
+    dot2(ctx, pc, 3.5 * dpr, cB, PHOTO.halo, 1 * dpr);
+    var sep = Math.hypot(cen[0] - pc[0], cen[1] - pc[1]);
+    var below = cen[1] >= pc[1];
+    label(ctx, "mask centroid", cen[0], cen[1] + (below ? 16 : -16) * dpr, cA, PHOTO.halo, fs, "center");
+    label(ctx, "projected centre", pc[0], pc[1] + (below ? -14 : 14) * dpr, cB, PHOTO.halo, fs, "center");
+
+    // n as a pin sticking out of the surface
+    if (!R.h.miss) {
+      var a = P(project(R.h.X)), b = P(project(add(R.h.X, mul(R.h.n, 0.45))));
+      ctx.lineCap = "round";
+      arrow(ctx, a, b, PHOTO.halo, 5 * dpr, 12 * dpr);
+      arrow(ctx, a, b, PHOTO.normal, 2.4 * dpr, 10 * dpr);
+      label(ctx, "n", b[0] + 6 * dpr, b[1] - 6 * dpr, PHOTO.normal, PHOTO.halo, 13 * dpr);
+    }
+
+    // the pixel
+    var px = P([R.u, R.v]);
+    ctx.strokeStyle = PHOTO.ray; ctx.lineWidth = 1.5 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(px[0] - 16 * dpr, px[1]); ctx.lineTo(px[0] - 6 * dpr, px[1]);
+    ctx.moveTo(px[0] + 6 * dpr, px[1]); ctx.lineTo(px[0] + 16 * dpr, px[1]);
+    ctx.moveTo(px[0], px[1] - 16 * dpr); ctx.lineTo(px[0], px[1] - 6 * dpr);
+    ctx.moveTo(px[0], px[1] + 6 * dpr); ctx.lineTo(px[0], px[1] + 16 * dpr);
+    ctx.stroke();
+    dot2(ctx, px, 4.5 * dpr, PHOTO.ray, PHOTO.halo, 1.5 * dpr);
+    var right = px[0] < dim.w * 0.7;
+    label(ctx, "(u, v) = (" + Math.round(R.u) + ", " + Math.round(R.v) + ")", px[0] + (right ? 18 : -18) * dpr, px[1] - 18 * dpr,
+      PHOTO.ray, PHOTO.halo, fs, right ? "left" : "right");
+  }
+
+  /* ---------- 3D view ---------- */
+  function draw3D(R) {
+    var dim = fit(cScene), ctx = cScene.getContext("2d"), w = dim.w, h = dim.h, dpr = dim.dpr;
+    ctx.fillStyle = T.surface; ctx.fillRect(0, 0, w, h);
+    var Ct = R.Ct, pivot = mul(Ct, 0.5);
+    var s = Math.min(w / (len(Ct) + 2.4), h / 3.0) * 0.95;
+    var cyw = Math.cos(st.yaw * DEG), syw = Math.sin(st.yaw * DEG), cp = Math.cos(st.pitch * DEG), sp = Math.sin(st.pitch * DEG);
+    function rot(p) {
+      var x = p[0], y = -p[1], z = p[2];
+      var x1 = x * cyw + z * syw, z1 = -x * syw + z * cyw;
+      return [x1, y * cp + z1 * sp, -y * sp + z1 * cp];
+    }
+    function P(p) { var q = rot(sub(p, pivot)); return [w / 2 + s * q[0], h / 2 - s * q[1], q[2]]; }
+    function facing(n) { return rot(n)[2] < 0; }
+    function line(a, b, col, lw, dash) {
+      var A = P(a), B = P(b);
+      ctx.strokeStyle = col; ctx.lineWidth = lw * dpr; ctx.setLineDash(dash ? dash.map(function (x) { return x * dpr; }) : []);
+      ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); ctx.setLineDash([]);
+    }
+    function poly(pts, col, lw, dash, closed) {
+      ctx.strokeStyle = col; ctx.lineWidth = lw * dpr; ctx.setLineDash(dash ? dash.map(function (x) { return x * dpr; }) : []);
+      ctx.beginPath();
+      pts.forEach(function (p, i) { var q = P(p); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
+      if (closed) ctx.closePath();
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+    function globeLines(C, front, col, lw) {
+      var lines = [];
+      for (var la = -60; la <= 60; la += 30) {
+        var pts = [];
+        for (var i = 0; i <= 72; i++) { var lo = i * 5 * DEG, L = la * DEG; pts.push([Math.cos(L) * Math.sin(lo), -Math.sin(L), -Math.cos(L) * Math.cos(lo)]); }
+        lines.push(pts);
+      }
+      for (var lo2 = 0; lo2 < 180; lo2 += 30) {
+        var pts2 = [];
+        for (var j = 0; j <= 72; j++) { var L2 = j * 5 * DEG, lo3 = lo2 * DEG; pts2.push([Math.cos(L2) * Math.sin(lo3), -Math.sin(L2), -Math.cos(L2) * Math.cos(lo3)]); }
+        lines.push(pts2);
+      }
+      ctx.strokeStyle = col; ctx.lineWidth = lw * dpr; ctx.setLineDash([]);
+      lines.forEach(function (pts) {
+        ctx.beginPath();
+        for (var k = 0; k < pts.length - 1; k++) {
+          var a = bodyToCam(pts[k]), b = bodyToCam(pts[k + 1]);
+          var mid = nrm(add(a, b));
+          if (facing(mid) !== front) continue;
+          var A = P(add(C, a)), B = P(add(C, b));
+          ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]);
+        }
+        ctx.stroke();
+      });
+    }
+    var fs = 11.5 * dpr;
+    var O = [0, 0, 0];
+
+    // sphere body
+    var Cs = P(Ct);
+    var grad = ctx.createRadialGradient(Cs[0] - s * 0.35, Cs[1] - s * 0.35, s * 0.1, Cs[0], Cs[1], s);
+    grad.addColorStop(0, "rgba(64,120,180,0.16)"); grad.addColorStop(1, "rgba(64,120,180,0.06)");
+    ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(Cs[0], Cs[1], s, 0, Math.PI * 2); ctx.fill();
+    globeLines(Ct, false, T.line, 1);
+
+    // silhouette cone: tangent circle and a few generators
+    var D = len(Ct), ch = nrm(Ct);
+    var e1 = nrm(cross(ch, Math.abs(ch[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), e2 = cross(ch, e1);
+    var tc = mul(ch, (D * D - 1) / D), rt = Math.sqrt(D * D - 1) / D;
+    var tang = [];
+    for (var i = 0; i <= 96; i++) { var th = i / 96 * Math.PI * 2; tang.push(add(tc, add(mul(e1, rt * Math.cos(th)), mul(e2, rt * Math.sin(th))))); }
+    for (var g = 0; g < 96; g += 12) line(O, tang[g], T.muted, 0.7, [2, 4]);
+    poly(tang, T.muted, 1, [4, 3], true);
+
+    // image plane z = 1 with the silhouette drawn on it
+    var hx = (W / 2) / st.f, hy = (H / 2) / st.f;
+    var corners = [[-hx, -hy, 1], [hx, -hy, 1], [hx, hy, 1], [-hx, hy, 1]];
+    ctx.fillStyle = "rgba(120,140,160,0.10)";
+    ctx.beginPath(); corners.forEach(function (c, i) { var q = P(c); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }); ctx.closePath(); ctx.fill();
+    poly(corners, T.muted, 1, null, true);
+    corners.forEach(function (c) { line(O, c, T.line, 1); });
+    var sil = tang.filter(function (p) { return p[2] > 0; }).map(function (p) { return mul(p, 1 / p[2]); });
+    poly(sil, T.muted, 1.2, null, true);
+    var lc = P([-hx, hy, 1]);
+    label(ctx, "image plane z = 1", lc[0], lc[1] + 12 * dpr, T.muted, T.surface, 10.5 * dpr);
+
+    // optical axis
+    line(O, [0, 0, D + 1.4], T.line, 1, [6, 5]);
+
+    // centre vector C = D·ĉ
+    var Ce = R.Ce, Cep = P(Ce);
+    line(O, Ce, T.centre, 1.4, [7, 5]);
+    var chT = P(mul(R.chat, 1.0)), Op = P(O);
+    arrow(ctx, Op, chT, T.centre, 2.2 * dpr, 9 * dpr);
+    label(ctx, "ĉ", chT[0] + 7 * dpr, chT[1] - 8 * dpr, T.centre, T.surface, 13 * dpr);
+
+    // estimated sphere when it differs from the true one
+    var diffC = len(sub(Ce, Ct)) > 1e-6;
+    if (diffC) {
+      ctx.strokeStyle = T.centre; ctx.lineWidth = 1.2 * dpr; ctx.setLineDash([5 * dpr, 4 * dpr]);
+      ctx.beginPath(); ctx.arc(Cep[0], Cep[1], s, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    }
+
+    // ray
+    var pPlane = R.ray.p, pp = P(pPlane);
+    if (!R.h.miss) {
+      line(O, R.h.X, T.ray, 2.2);
+      line(R.h.X, R.h.X2, T.ray, 1.3, [4, 4]);
+    } else {
+      line(O, mul(R.ray.d, D + 1.5), T.ray, 2.2);
+    }
+
+    // front of globe
+    ctx.strokeStyle = T.muted; ctx.lineWidth = 1.3 * dpr; ctx.beginPath(); ctx.arc(Cs[0], Cs[1], s, 0, Math.PI * 2); ctx.stroke();
+    globeLines(Ct, true, T.muted, 0.9);
+
+    // points and n
+    if (!R.h.miss) {
+      var Xp = P(R.h.X), X2p = P(R.h.X2);
+      if (diffC && !R.hT.miss) { dot2(ctx, P(R.hT.X), 3 * dpr, T.muted, T.surface, 1 * dpr); }
+      var nTip = P(add(R.h.X, mul(R.h.n, 0.45)));
+      arrow(ctx, Cep, Xp, T.surface, 6 * dpr, 13 * dpr);
+      arrow(ctx, Cep, Xp, T.normal, 2.6 * dpr, 11 * dpr);
+      ctx.strokeStyle = T.normal; ctx.lineWidth = 1.2 * dpr; ctx.setLineDash([3 * dpr, 3 * dpr]);
+      ctx.beginPath(); ctx.moveTo(Xp[0], Xp[1]); ctx.lineTo(nTip[0], nTip[1]); ctx.stroke(); ctx.setLineDash([]);
+      dot2(ctx, X2p, 4 * dpr, T.surface, T.ray, 1.5 * dpr);
+      label(ctx, "far hit t₂", X2p[0] + 8 * dpr, X2p[1] + 10 * dpr, T.muted, T.surface, 10.5 * dpr);
+      dot2(ctx, Xp, 5 * dpr, T.hit, T.surface, 1.5 * dpr);
+      label(ctx, "X", Xp[0] + 9 * dpr, Xp[1] - 10 * dpr, T.hit, T.surface, 14 * dpr);
+      var nm = [(Cep[0] + Xp[0]) / 2, (Cep[1] + Xp[1]) / 2];
+      var ndx = Xp[0] - Cep[0], ndy = Xp[1] - Cep[1], ndl = Math.hypot(ndx, ndy) || 1;
+      label(ctx, "n", nm[0] - ndy / ndl * 12 * dpr, nm[1] + ndx / ndl * 12 * dpr, T.normal, T.surface, 14 * dpr, "center");
+    }
+    dot2(ctx, Cep, 4.5 * dpr, T.centre, T.surface, 1.5 * dpr);
+    label(ctx, diffC ? "C (estimate)" : "C", Cep[0], Cep[1] + 18 * dpr, T.centre, T.surface, 13 * dpr, "center");
+    if (diffC) { dot2(ctx, Cs, 3 * dpr, T.muted, null); label(ctx, "true centre", Cs[0] - 8 * dpr, Cs[1] - 10 * dpr, T.muted, T.surface, 10.5 * dpr, "right"); }
+
+    // pixel on the image plane, and the camera
+    dot2(ctx, pp, 4 * dpr, T.ray, T.surface, 1.5 * dpr);
+    label(ctx, "K⁻¹[u,v,1]", pp[0] - 8 * dpr, pp[1] - 11 * dpr, T.ray, T.surface, 10.5 * dpr, "right");
+    var mid = P(mul(R.ray.d, (R.h.miss ? D : R.h.t) * 0.6));
+    label(ctx, "d", mid[0] + 2 * dpr, mid[1] - 12 * dpr, T.ray, T.surface, 14 * dpr);
+    dot2(ctx, Op, 5 * dpr, T.ink, T.surface, 1.5 * dpr);
+    label(ctx, "camera (origin)", Op[0] - 8 * dpr, Op[1] + 14 * dpr, T.ink, T.surface, fs, "right");
+  }
+
+  /* ---------- sensitivity plot ---------- */
+  function drawPlot(R) {
+    var dim = fit(cPlot), ctx = cPlot.getContext("2d"), w = dim.w, h = dim.h, dpr = dim.dpr;
+    ctx.fillStyle = T.surface; ctx.fillRect(0, 0, w, h);
+    var ml = 46 * dpr, mr = 14 * dpr, mt = 14 * dpr, mb = 34 * dpr;
+    var pw = w - ml - mr, ph = h - mt - mb;
+    var dir = [st.relU, st.relV], dl = Math.hypot(dir[0], dir[1]);
+    if (dl < 1e-6) { dir = [1, 0]; dl = 1; }
+    dir = [dir[0] / dl, dir[1] / dl];
+    var pts = [];
+    for (var i = 0; i <= 160; i++) {
+      var rho = i / 160 * 0.999;
+      var u = R.cent[0] + dir[0] * rho * R.rEq, v = R.cent[1] + dir[1] * rho * R.rEq;
+      var sv = sensitivity(u, v, R.Ce);
+      if (!isFinite(sv)) break;
+      pts.push([rho, sv]);
+    }
+    var base = pts.length ? pts[0][1] : 0.1;
+    var steps = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10];
+    var ymax = steps.find(function (x) { return x >= base * 5; }) || base * 5;
+    function X(r) { return ml + r * pw; }
+    function Y(y) { return mt + ph - Math.min(y, ymax) / ymax * ph; }
+
+    ctx.font = "400 " + 10.5 * dpr + "px " + T.mono; ctx.fillStyle = T.muted; ctx.textBaseline = "middle";
+    // grid + y ticks
+    [0, 0.5, 1].forEach(function (f) {
+      var yy = Y(ymax * f);
+      ctx.strokeStyle = T.line; ctx.lineWidth = 1; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(ml, yy); ctx.lineTo(ml + pw, yy); ctx.stroke();
+      ctx.textAlign = "right"; ctx.fillText(fmt(ymax * f, ymax * f < 0.1 && f ? 3 : 2) + "°", ml - 6 * dpr, yy);
+    });
+    // x ticks
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    [0, 0.25, 0.5, 0.7, 1].forEach(function (r) { ctx.fillText(r === 0.7 ? "0.7" : String(r), X(r), mt + ph + 6 * dpr); });
+    ctx.fillText("distance from disc centre, as a fraction of the radius", ml + pw / 2, mt + ph + 19 * dpr);
+    // 70% band
+    ctx.fillStyle = "rgba(120,140,160,0.10)"; ctx.fillRect(X(0.7), mt, X(1) - X(0.7), ph);
+    ctx.strokeStyle = T.muted; ctx.setLineDash([3 * dpr, 3 * dpr]); ctx.beginPath(); ctx.moveTo(X(0.7), mt); ctx.lineTo(X(0.7), mt + ph); ctx.stroke(); ctx.setLineDash([]);
+    // area + line
+    if (pts.length > 1) {
+      ctx.beginPath(); ctx.moveTo(X(pts[0][0]), Y(0));
+      pts.forEach(function (p) { ctx.lineTo(X(p[0]), Y(p[1])); });
+      ctx.lineTo(X(pts[pts.length - 1][0]), Y(0)); ctx.closePath();
+      ctx.globalAlpha = 0.14; ctx.fillStyle = T.normal; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.beginPath(); pts.forEach(function (p, i) { if (i) ctx.lineTo(X(p[0]), Y(p[1])); else ctx.moveTo(X(p[0]), Y(p[1])); });
+      ctx.strokeStyle = T.normal; ctx.lineWidth = 2 * dpr; ctx.stroke();
+    }
+    // current pixel marker
+    var rhoNow = Math.hypot(st.relU, st.relV);
+    if (isFinite(R.sens) && rhoNow <= 1) {
+      var mx = X(rhoNow), my = Y(R.sens);
+      dot2(ctx, [mx, my], 4.5 * dpr, T.ray, T.surface, 1.5 * dpr);
+      ctx.font = "500 " + 11 * dpr + "px " + T.mono; ctx.fillStyle = T.ray; ctx.textBaseline = "bottom";
+      ctx.textAlign = mx > ml + pw * 0.75 ? "right" : "left";
+      ctx.fillText("your pixel", mx + (ctx.textAlign === "left" ? 8 : -8) * dpr, my - 6 * dpr);
+    }
+    ctx.save(); ctx.translate(12 * dpr, mt + ph / 2); ctx.rotate(-Math.PI / 2);
+    ctx.font = "400 " + 10.5 * dpr + "px " + T.mono; ctx.fillStyle = T.muted; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("° on globe per 1 px", 0, 0); ctx.restore();
+  }
+
+  /* ---------- text readouts ---------- */
+  function setText(id, t) { document.getElementById(id).textContent = t; }
+  function writeValues(R) {
+    setText("s1-uv", "(" + fmt(R.u, 1) + ", " + fmt(R.v, 1) + ") px");
+    setText("s1-k", fmt(st.f, 0) + " px, (" + W / 2 + ", " + H / 2 + ")");
+    setText("s1-p", fv([R.ray.p[0], R.ray.p[1]]).replace(")", ", 1)"));
+    setText("s1-d", fv(R.ray.d));
+
+    var cent = st.mode === "centroid";
+    setText("s2-plain", cent
+      ? "The globe's apparent size gives its distance. α is the angle from the ray through the centre to a ray grazing the edge, and the right triangle in the third idea above gives D = 1 / sin α. Here we take the mask centroid as the centre pixel and the equal-area radius r for the size, so tan α ≈ r / f. ĉ is the unit ray through the centre pixel (made the same way as d), and C = D·ĉ puts the centre D radii along it. Quick, but under perspective the centroid drifts away from the true projected centre."
+      : "The globe's apparent size gives its distance. α is the angle from the ray through the centre to a ray grazing the edge, and the right triangle in the third idea above gives D = 1 / sin α. Here we fit an ellipse to the silhouette. The grazing rays form a cone whose axis points exactly at the centre, which gives ĉ, and whose half-angle is α. C = D·ĉ then puts the centre D radii along ĉ. With a clean mask this is exact.");
+    setText("s2-uv", "(" + fmt(R.u0, 1) + ", " + fmt(R.v0, 1) + ") px");
+    setText("s2-chat", fv(R.chat));
+    setText("s2-alpha", fmt(R.alpha / DEG, 2) + "°" + (cent ? "  (r = " + fmt(R.rEq, 1) + " px)" : ""));
+    setText("s2-D", fmt(R.D, 3) + " radii");
+    setText("s2-C", fv(R.Ce));
+    var dirErr = angDeg(R.Ce, R.Ct), distErr = (R.D - len(R.Ct)) / len(R.Ct) * 100;
+    setText("s2-err", fmt(dirErr, 2) + "° direction, " + (distErr >= 0 ? "+" : "") + fmt(distErr, 1) + " % distance");
+
+    var flag = document.getElementById("s3-flag");
+    if (R.h.miss) {
+      ["s3-t", "s3-t2", "s3-X", "s4-n", "s4-len", "s4-w", "s4-sens", "s4-err"].forEach(function (id) { setText(id, "—"); });
+      setText("s3-b", fmt(R.h.b)); setText("s3-disc", fmt(R.h.disc, 4));
+      flag.hidden = false;
+      flag.textContent = R.hT.miss
+        ? "Δ < 0: the ray misses the sphere. This pixel is background, so it is never tracked."
+        : "Δ < 0: the ray misses the estimated sphere even though the pixel is on the globe. The centre estimate is off, and the error shows up first at the edge.";
+      return;
+    }
+    flag.hidden = true;
+    setText("s3-b", fmt(R.h.b));
+    setText("s3-disc", fmt(R.h.disc, 4));
+    setText("s3-t", fmt(R.h.t));
+    setText("s3-t2", fmt(R.h.t2));
+    setText("s3-X", fv(R.h.X));
+    setText("s4-n", fv(R.h.n));
+    setText("s4-len", fmt(len(R.h.n), 4));
+    var wgt = -dot(R.h.n, R.ray.d);
+    setText("s4-w", fmt(wgt, 3) + "  (" + fmt(Math.acos(clamp(wgt, -1, 1)) / DEG, 1) + "° from head-on)");
+    setText("s4-sens", isFinite(R.sens) ? fmt(R.sens, 3) + "°" : "unbounded (edge)");
+    setText("s4-err", R.hT.miss ? "true ray misses" : fmt(angDeg(R.h.n, R.hT.n), 2) + "°");
+  }
+
+  /* ---------- controls ---------- */
+  var sliders = { f: [" px", 0], dist: [" radii", 1], az: ["°", 0], el: ["°", 0], spin: ["°", 0] };
+  function syncControls() {
+    Object.keys(sliders).forEach(function (k) {
+      document.getElementById(k).value = st[k];
+      setText("o-" + k, fmt(st[k], sliders[k][1]) + sliders[k][0]);
+    });
+    document.getElementById(st.mode === "centroid" ? "m-centroid" : "m-cone").checked = true;
+  }
+  Object.keys(sliders).forEach(function (k) {
+    document.getElementById(k).addEventListener("input", function (e) {
+      st[k] = parseFloat(e.target.value);
+      setText("o-" + k, fmt(st[k], sliders[k][1]) + sliders[k][0]);
+      schedule();
+    });
+  });
+  document.querySelectorAll('input[name="mode"]').forEach(function (r) {
+    r.addEventListener("change", function () { st.mode = r.value; schedule(); });
+  });
+  var PRESETS = {
+    typical: { f: 900, dist: 3.4, az: 10, el: 5, relU: 0.42, relV: -0.38 },
+    wide: { f: 520, dist: 2.2, az: 18, el: 10, relU: 0.62, relV: 0.45, mode: "centroid" },
+    edge: { relU: 0.75, relV: -0.62 }
+  };
+  document.querySelectorAll("button[data-preset]").forEach(function (b) {
+    b.addEventListener("click", function () { Object.assign(st, PRESETS[b.dataset.preset]); syncControls(); schedule(); });
+  });
+
+  /* ---------- pointer: image ---------- */
+  var lastR = null;
+  function setPixelFromImage(u, v) {
+    if (!lastR) return;
+    st.relU = (clamp(u, 0, W) - lastR.cent[0]) / lastR.rEq;
+    st.relV = (clamp(v, 0, H) - lastR.cent[1]) / lastR.rEq;
+    schedule();
+  }
+  function imgPos(e) { var r = cImg.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; }
+  var dragImg = false;
+  cImg.addEventListener("pointerdown", function (e) { dragImg = true; cImg.setPointerCapture(e.pointerId); var p = imgPos(e); setPixelFromImage(p[0], p[1]); });
+  cImg.addEventListener("pointermove", function (e) { if (!dragImg) return; var p = imgPos(e); setPixelFromImage(p[0], p[1]); });
+  cImg.addEventListener("pointerup", function () { dragImg = false; });
+  cImg.addEventListener("pointercancel", function () { dragImg = false; });
+  cImg.addEventListener("keydown", function (e) {
+    var step = e.shiftKey ? 20 : 2, du = 0, dv = 0;
+    if (e.key === "ArrowLeft") du = -step; else if (e.key === "ArrowRight") du = step;
+    else if (e.key === "ArrowUp") dv = -step; else if (e.key === "ArrowDown") dv = step; else return;
+    e.preventDefault();
+    setPixelFromImage(lastR.u + du, lastR.v + dv);
+  });
+
+  /* ---------- pointer: 3D orbit ---------- */
+  var orbit = null;
+  cScene.addEventListener("pointerdown", function (e) { orbit = [e.clientX, e.clientY, st.yaw, st.pitch]; cScene.setPointerCapture(e.pointerId); });
+  cScene.addEventListener("pointermove", function (e) {
+    if (!orbit) return;
+    st.yaw = orbit[2] + (e.clientX - orbit[0]) * 0.4;
+    st.pitch = clamp(orbit[3] + (e.clientY - orbit[1]) * 0.4, -85, 85);
+    schedule();
+  });
+  cScene.addEventListener("pointerup", function () { orbit = null; });
+  cScene.addEventListener("pointercancel", function () { orbit = null; });
+  cScene.addEventListener("dblclick", function () { st.yaw = DEFAULTS.yaw; st.pitch = DEFAULTS.pitch; schedule(); });
+  cScene.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowLeft") st.yaw -= 5; else if (e.key === "ArrowRight") st.yaw += 5;
+    else if (e.key === "ArrowUp") st.pitch = clamp(st.pitch + 5, -85, 85); else if (e.key === "ArrowDown") st.pitch = clamp(st.pitch - 5, -85, 85); else return;
+    e.preventDefault(); schedule();
+  });
+
+  /* ---------- main loop ---------- */
+  var pending = false;
+  function schedule() { if (pending) return; pending = true; requestAnimationFrame(update); }
+  function update() {
+    pending = false;
+    T = tokens();
+    var R = compute(); lastR = R;
+    drawImage(R); draw3D(R); drawPlot(R); writeValues(R);
+  }
+  if (window.ResizeObserver) new ResizeObserver(schedule).observe(document.body);
+  window.addEventListener("resize", schedule);
+  try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", schedule); } catch (e) {}
+  new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(schedule);
+
+  syncControls();
+  update();
+})();
+</script>
+
+</body></html>
