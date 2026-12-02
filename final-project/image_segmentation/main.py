@@ -25,6 +25,13 @@ TODO: swap `_globe_prob` for the trained globe/background GMMs.
 import cv2
 import numpy as np
 
+try:  # package import (normal use)
+    from .colour_model import (ColourPrior, adaptive_prob, cluster_maps, distinctness,
+                               lab_features, quantise)
+except ImportError:  # run as a script
+    from colour_model import (ColourPrior, adaptive_prob, cluster_maps, distinctness,
+                              lab_features, quantise)
+
 # ---------------------------------------------------------------- params
 MAX_SIDE = 640            # downscale for speed; mask upscaled at the end
 USE_WB = True             # shades-of-grey white balance
@@ -34,7 +41,21 @@ CANNY_LO, CANNY_HI = 50, 150
 PAD_THRESH = 4            # pixels with all channels <= this count as padding
 BORDER_PX = 4             # ignore edges this close to frame / padding
 
-# colour prior (OpenCV HSV: H in [0,180])
+# appearance-agnostic stages
+USE_CLUSTERS = True       # k-means colour-cluster blobs as region candidates
+N_CLUSTERS = 6
+W_DISTINCT = 1.0          # weight of 'looks different from its surroundings'
+ADAPT_ITERS = 2           # rounds of per-image colour GMM re-selection
+ADAPT_FG, ADAPT_BG = 0.85, 1.15   # GMM training: inside / outside (x ellipse)
+
+# Colour knowledge of the AO, in order of preference:
+#   1. a learned ColourPrior (train_prior.py) - any AO; set with
+#      set_colour_prior(path) or segment(..., colour_prior=...)
+#   2. else the hand-made blue/cloud prior (Earth only) if USE_BLUE_PRIOR
+#   3. else nothing: unsupervised (clusters + shape + per-image GMM)
+COLOUR_PRIOR = None
+USE_BLUE_PRIOR = True
+# (OpenCV HSV: H in [0,180])
 BLUE_H = (90, 130)
 BLUE_S_MIN, BLUE_V_MIN = 60, 40
 WHITE_S_MAX, WHITE_V_MIN = 50, 140   # 'cloud' = bright, unsaturated ...
@@ -50,10 +71,14 @@ MIN_R_FRAC, MAX_R_FRAC = 0.05, 0.6   # Hough radius range, fraction of min(h, w)
 MAX_ASPECT = 1.7          # warped images can stretch the AO
 MAX_AXIS_FRAC = 3.0       # semi-major axis <= this * max(h, w)
 MIN_VISIBLE = 0.25        # at least this fraction of the outline must be visible
+EDGE_TOL_FRAC = 0.04      # edge-support tolerance as fraction of radius
+EDGE_COS = 0.85           # edge gradient must be ~normal to the outline
+N_CHAINS = 15             # longest edge chains tried as ellipse candidates
+CHAIN_MIN_FRAC = 0.3      # min chain length (px) as fraction of min(h, w)
 
 # scoring / refinement
 W_COLOUR, W_EDGE = 1.0, 1.0
-CONTAIN_SCORE_FRAC = 0.8  # see containment rule in segment()
+CONTAIN_SCORE_FRAC = 0.95 # see containment rule in segment()
 BAND_IN, BAND_OUT = 0.85, 1.2   # refinement search band (x candidate size)
 RANSAC_ITERS = 300
 RANSAC_TOL_FRAC = 0.01    # inlier tolerance as fraction of radius (min 1.5 px)
@@ -267,6 +292,32 @@ def _hough_candidates(grey: np.ndarray) -> list:
     return [] if c is None else [_circle_to_ell(*xyr) for xyr in c[0][:8]]
 
 
+def _edge_chain_candidates(edges: np.ndarray, interior: np.ndarray, rng) -> list:
+    """Colour-free shape candidates: the AO outline is usually one of the
+    longest smooth curves. Link edges into chains (small closing joins
+    gaps), and fit a robust ellipse to each of the longest chains."""
+    H, W = edges.shape
+    e = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(e, connectivity=8)
+    if n <= 1:
+        return []
+    min_len = CHAIN_MIN_FRAC * min(H, W)
+    order = 1 + np.argsort(stats[1:, cv2.CC_STAT_AREA])[::-1][:N_CHAINS]
+    out = []
+    for i in order:
+        bw, bh = stats[i, cv2.CC_STAT_WIDTH], stats[i, cv2.CC_STAT_HEIGHT]
+        if stats[i, cv2.CC_STAT_AREA] < min_len or min(bw, bh) < MIN_R_FRAC * min(H, W):
+            continue  # too short, or a (near-)straight line
+        ys, xs = np.nonzero(lab == i)
+        pts = np.column_stack([xs, ys]).astype(np.float32)
+        if len(pts) > 1500:
+            pts = pts[rng.choice(len(pts), 1500, replace=False)]
+        el = _ransac_ellipse(pts, (H, W), rng, tol_frac=0.02, iters=80)
+        if el is not None:
+            out.append(el)
+    return out
+
+
 # ---------------------------------------------------------------- scoring
 def _colour_score(prob: np.ndarray, valid: np.ndarray, ell) -> float:
     inside = _fill(ell, prob.shape, 0.9) & valid
@@ -276,14 +327,41 @@ def _colour_score(prob: np.ndarray, valid: np.ndarray, ell) -> float:
     return float(prob[inside].mean() - (prob[ring].mean() if ring.any() else 0.0))
 
 
-def _edge_support(edges_d: np.ndarray, interior: np.ndarray, ell) -> float:
-    """Fraction of the VISIBLE outline lying on (dilated) edge pixels.
-    Outline that is off-image or on padding is neither support nor penalty."""
-    x, y = _outline(ell)
-    ok = _visible(interior, x, y)
-    if ok.mean() < MIN_VISIBLE:
-        return 0.0
-    return float((edges_d[y[ok].astype(int), x[ok].astype(int)] > 0).mean())
+class EdgeMap:
+    """Canny edges + gradients, for tolerant, orientation-aware edge support."""
+
+    def __init__(self, edges: np.ndarray, gx: np.ndarray, gy: np.ndarray):
+        src = (edges == 0).astype(np.uint8)
+        self.dist, self.lab = cv2.distanceTransformWithLabels(
+            src, cv2.DIST_L2, 3, labelType=cv2.DIST_LABEL_PIXEL)
+        self.yx = np.argwhere(src == 0)       # label k -> pixel yx[k-1]
+        self.gx, self.gy = gx, gy
+
+    def support(self, interior: np.ndarray, ell) -> float:
+        """Fraction of the VISIBLE outline that has an edge pixel within
+        EDGE_TOL_FRAC * radius whose gradient is roughly normal to the
+        outline (|cos| >= EDGE_COS). Tolerance: a coarse candidate a few px
+        off still counts. Orientation: random clutter edges near the outline
+        do not. Off-image / padding outline is neither support nor penalty."""
+        if len(self.yx) == 0:
+            return 0.0
+        (cx, cy), (w, h), ang = ell
+        t = np.linspace(0, 2 * np.pi, N_RAYS, endpoint=False)
+        a, b, r = w / 2, h / 2, np.deg2rad(ang)
+        c, s_ = np.cos(r), np.sin(r)
+        x = cx + a * np.cos(t) * c - b * np.sin(t) * s_
+        y = cy + a * np.cos(t) * s_ + b * np.sin(t) * c
+        ok = _visible(interior, x, y)
+        if ok.mean() < MIN_VISIBLE:
+            return 0.0
+        xi, yi = x[ok].astype(int), y[ok].astype(int)
+        nx_, ny_ = np.cos(t[ok]) / a, np.sin(t[ok]) / b          # normal, ellipse frame
+        nx, ny = nx_ * c - ny_ * s_, nx_ * s_ + ny_ * c           # image frame
+        e = self.yx[self.lab[yi, xi] - 1]
+        gx, gy = self.gx[e[:, 0], e[:, 1]], self.gy[e[:, 0], e[:, 1]]
+        cos = np.abs(gx * nx + gy * ny) / (np.hypot(gx, gy) * np.hypot(nx, ny) + 1e-9)
+        tol = max(1.5, EDGE_TOL_FRAC * _mean_radius(ell))
+        return float(((self.dist[yi, xi] <= tol) & (cos >= EDGE_COS)).mean())
 
 
 # ---------------------------------------------------------------- refinement
@@ -328,48 +406,40 @@ def _grabcut(img: np.ndarray, valid: np.ndarray, ell) -> np.ndarray:
     return m.astype(bool) & valid
 
 
-# ---------------------------------------------------------------- main
-def segment(img: np.ndarray, seed: int = 0, return_ellipse: bool = False):
-    """Segment the AO.
+def set_colour_prior(prior) -> None:
+    """Use a learned colour prior (path to .npz or ColourPrior) by default."""
+    global COLOUR_PRIOR
+    COLOUR_PRIOR = ColourPrior.load(prior) if isinstance(prior, str) else prior
 
-    Args:
-        img: HxWx3 BGR uint8 (as from cv2.imread) or HxW greyscale.
-        return_ellipse: also return the fitted ellipse ((cx,cy),(w,h),angle)
-            in original-image pixels (None if nothing found). The centre may
-            lie outside the image if the AO is cut off.
-    Returns:
-        HxW uint8 mask, 255 = AO, 0 = background. All zeros if nothing found.
-    """
+
+def preprocess(img: np.ndarray):
+    """Shared preprocessing (also used to train colour priors).
+    Returns (small BGR, scale, valid, interior, colour-corrected BGR)."""
     if img.ndim == 2:
         img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
     H0, W0 = img.shape[:2]
     s = min(1.0, MAX_SIDE / max(H0, W0))
     small = (cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
              if s < 1 else img)
-    shape = small.shape[:2]
-    rng = np.random.default_rng(seed)
-
     valid, interior = _valid_region(small)
     col = _white_balance(small, valid) if USE_WB else small
-    grey = _clahe_grey(col)
-    edges = cv2.Canny(cv2.GaussianBlur(grey, (5, 5), 1.5), CANNY_LO, CANNY_HI)
-    edges[~interior] = 0
-    edges_d = cv2.dilate(edges, np.ones((3, 3), np.uint8))
-    prob = _globe_prob(col) * valid
+    return small, s, valid, interior, col
 
-    cloud = _cloud_mask(col, prob) * valid
-    cands = (_colour_candidates(prob, interior, rng) +
-             _colour_candidates(cloud, interior, rng) + _hough_candidates(grey))
-    cands = [e for e in cands if _valid(e, shape)]
-    empty = np.zeros((H0, W0), np.uint8)
-    if not cands:
-        return (empty, None) if return_ellipse else empty
 
-    scores = [W_COLOUR * max(_colour_score(prob, valid, e),
-                             _colour_score(cloud, valid, e)) +
-              W_EDGE * _edge_support(edges_d, interior, e) for e in cands]
-    # A candidate inside another one (a patch ON the globe) loses to the outer
-    # one if the outer one scores comparably well.
+# ---------------------------------------------------------------- selection
+def _select(cands, maps, q, emap, interior, valid, shape):
+    """Best candidate by: colour contrast on any probability map (inside vs
+    ring), colour distinctness from the surroundings (appearance-agnostic),
+    and edge support. Candidates inside a comparably scoring outer candidate
+    are dropped (patches ON the AO surface)."""
+    scores = []
+    for e in cands:
+        colour = max([_colour_score(m, valid, e) for m in maps] or [0.0])
+        inside = _fill(e, shape, 0.9) & valid
+        ring = _fill(e, shape, 1.3) & ~_fill(e, shape, 1.1) & valid
+        scores.append(W_COLOUR * max(colour, 0.0) +
+                      W_DISTINCT * distinctness(q, inside, ring) +
+                      W_EDGE * emap.support(interior, e))
     fills = [_fill(e, shape) & valid for e in cands]
     final = list(scores)
     for i, fi in enumerate(fills):
@@ -379,13 +449,86 @@ def segment(img: np.ndarray, seed: int = 0, return_ellipse: bool = False):
                     and scores[j] >= CONTAIN_SCORE_FRAC * scores[i]):
                 final[i] = -np.inf
                 break
-    scores = final
+    return cands[int(np.argmax(final))]
+
+
+# ---------------------------------------------------------------- main
+def segment(img: np.ndarray, seed: int = 0, return_ellipse: bool = False,
+            prior: np.ndarray | None = None, colour_prior=None):
+    """Segment the AO.
+
+    Args:
+        img: HxWx3 BGR uint8 (as from cv2.imread) or HxW greyscale.
+        return_ellipse: also return the fitted ellipse ((cx,cy),(w,h),angle)
+            in original-image pixels (None if nothing found). The centre may
+            lie outside the image if the AO is cut off.
+        prior: optional HxW map in [0,1] of where the AO is likely to be,
+            e.g. image_segmentation.motion.motion_prior() for a static camera.
+        colour_prior: learned ColourPrior (or .npz path) for this AO;
+            default = the one set with set_colour_prior(), if any.
+    Returns:
+        HxW uint8 mask, 255 = AO, 0 = background. All zeros if nothing found.
+    """
+    H0, W0 = img.shape[:2]
+    small, s, valid, interior, col = preprocess(img)
+    shape = small.shape[:2]
+    rng = np.random.default_rng(seed)
+    empty = np.zeros((H0, W0), np.uint8)
+    cp = colour_prior if colour_prior is not None else COLOUR_PRIOR
+    if isinstance(cp, str):
+        cp = ColourPrior.load(cp)
+
+    grey = _clahe_grey(col)
+    edges = cv2.Canny(cv2.GaussianBlur(grey, (5, 5), 1.5), CANNY_LO, CANNY_HI)
+    edges[~interior] = 0
     g = cv2.GaussianBlur(grey, (5, 5), 1.5).astype(np.float32)
     grad = (cv2.Sobel(g, cv2.CV_32F, 1, 0), cv2.Sobel(g, cv2.CV_32F, 0, 1))
-    best = cands[int(np.argmax(scores))]
-    best = _refine(edges, grad, best, rng)
-    best = _refine(edges, grad, best, rng, band=(0.95, 1.05))  # re-centred polish
+    emap = EdgeMap(edges, *grad)
+    feat = lab_features(col)
+    q = quantise(col)
 
+    # ---- stage 1: bootstrap estimate --------------------------------------
+    maps = []                                   # AO-probability maps
+    if cp is not None:                          # learned appearance (any AO)
+        maps.append(cp.prob(feat) * valid)
+    elif USE_BLUE_PRIOR:                        # hand-made prior (Earth)
+        blue = _globe_prob(col) * valid
+        maps += [blue, _cloud_mask(col, blue) * valid]
+    if prior is not None:                       # e.g. motion prior (video)
+        maps.append(cv2.resize(prior.astype(np.float32), shape[::-1]) * valid)
+    region_maps = maps + (cluster_maps(feat, valid, N_CLUSTERS, seed=seed)
+                          if USE_CLUSTERS else [])
+    cands = _hough_candidates(grey) + _edge_chain_candidates(edges, interior, rng)
+    for m in region_maps:
+        cands += _colour_candidates(m, interior, rng)
+    cands = [e for e in cands if _valid(e, shape)]
+    if not cands:
+        return (empty, None) if return_ellipse else empty
+    best = _select(cands, maps, q, emap, interior, valid, shape)
+    best = _refine(edges, grad, best, rng)
+    best = _refine(edges, grad, best, rng, band=(0.95, 1.05))
+
+    # ---- stage 2: learn THIS AO's colours, re-select ----------------------
+    for _ in range(ADAPT_ITERS):
+        p = adaptive_prob(feat, _fill(best, shape, ADAPT_FG), ~_fill(best, shape, ADAPT_BG),
+                          valid, rng)
+        if p is None:
+            break
+        cands = [best] + _hough_candidates(grey) + _colour_candidates(p, interior, rng)
+        for m in maps[len(maps) - (prior is not None):]:   # keep prior-map candidates
+            cands += _colour_candidates(m, interior, rng)
+        cands = [e for e in cands if _valid(e, shape)]
+        # adaptive map ADDS to the external evidence (learned / motion prior)
+        new = _select(cands, maps + [p], q, emap, interior, valid, shape)
+        if new is not best:
+            new = _refine(edges, grad, new, rng)
+            new = _refine(edges, grad, new, rng, band=(0.95, 1.05))
+        converged = _iou(_fill(new, shape), _fill(best, shape)) > 0.97
+        best = new
+        if converged:
+            break
+
+    # ---- stage 3: pixel-level boundary ------------------------------------
     mask = _fill(best, shape) & valid
     if USE_GRABCUT:
         try:

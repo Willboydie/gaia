@@ -88,20 +88,38 @@ def test_deterministic():
 
 
 # ---------------------------------------------------------------- dataset eval
-def evaluate(images_dir: str, masks_dir: str, show: bool = False) -> None:
-    """IoU for every image with a same-named mask (any extension, recursive)."""
-    exts = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
+EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
+
+
+def _sample(items: list, n: int, seed):
+    """n random items (all if n <= 0), order kept. seed=None -> random seed,
+    printed so the same sample can be repeated with --seed."""
+    if seed is None:
+        seed = int(np.random.SeedSequence().entropy % 2**31)
+    if n and n < len(items):
+        idx = sorted(np.random.default_rng(seed).choice(len(items), n, replace=False))
+        items = [items[i] for i in idx]
+        print(f"random sample of {n} (seed {seed})")
+    return items
+
+
+def evaluate(images_dir: str, masks_dir: str, show: bool = False,
+             n: int = 0, seed=None) -> None:
+    """IoU for every image with a same-named mask (relative path, any
+    extension, recursive). n > 0: random subset of n pairs."""
     masks = {p.relative_to(masks_dir).with_suffix(""): p
-             for p in Path(masks_dir).rglob("*") if p.suffix.lower() in exts}
-    scores = []
+             for p in Path(masks_dir).rglob("*") if p.suffix.lower() in EXTS}
+    pairs = []
     for img_path in sorted(Path(images_dir).rglob("*")):
-        if img_path.suffix.lower() not in exts:
-            continue
-        key = img_path.relative_to(images_dir).with_suffix("")
-        if key not in masks:
-            continue
+        if img_path.suffix.lower() in EXTS:
+            key = img_path.relative_to(images_dir).with_suffix("")
+            if key in masks:
+                pairs.append((key, img_path, masks[key]))
+    pairs = _sample(pairs, n, seed)
+    scores = []
+    for key, img_path, mask_path in pairs:
         img = cv2.imread(str(img_path))
-        gt = cv2.imread(str(masks[key]), cv2.IMREAD_GRAYSCALE)
+        gt = cv2.imread(str(mask_path), cv2.IMREAD_GRAYSCALE)
         pred = segment(img)
         s = iou(pred, gt)
         scores.append(s)
@@ -124,18 +142,77 @@ def evaluate(images_dir: str, masks_dir: str, show: bool = False) -> None:
         print("No matching image/mask pairs found.")
 
 
+DEFAULT_DATASET = "dataset/Dataset_25"
+
+
+def evaluate_dataset(root: str = DEFAULT_DATASET, n: int = 0, seed=None,
+                     groups=None, show: bool = False) -> dict:
+    """IoU on <root>/<Easy|Medium|Hard>/{images,masks}: n random pairs PER
+    difficulty (0 = all), reported per difficulty and overall."""
+    from image_segmentation.dataset import find_pairs, group_of
+    pairs = find_pairs(root)
+    if not pairs:
+        print(f"No image/mask pairs under {root} (expected <difficulty>/images + /masks)")
+        return {}
+    by_group = {}
+    for img_p, mask_p in pairs:
+        by_group.setdefault(group_of(img_p, root), []).append((img_p, mask_p))
+    order = [g for g in ("Easy", "Medium", "Hard") if g in by_group]
+    order += sorted(g for g in by_group if g not in order)
+    if groups:
+        order = [g for g in order if g in groups]
+    if seed is None:
+        seed = int(np.random.SeedSequence().entropy % 2**31)
+    print(f"seed {seed}" + (f", {n} per difficulty" if n else ", all images"))
+
+    results = {}
+    for gi, g in enumerate(order):
+        items = by_group[g]
+        if n and n < len(items):
+            rng = np.random.default_rng([seed, gi])  # independent stream per group
+            items = [items[i] for i in sorted(rng.choice(len(items), n, replace=False))]
+        print(f"\n== {g} ({len(items)} of {len(by_group[g])}) ==")
+        scores = []
+        for img_p, mask_p in items:
+            img = cv2.imread(str(img_p))
+            gt = cv2.imread(str(mask_p), cv2.IMREAD_GRAYSCALE)
+            pred = segment(img)
+            scores.append(iou(pred, gt))
+            print(f"  {img_p.name:30s} IoU {scores[-1]:.3f}")
+            if show:
+                ov = img.copy()
+                ov[pred > 0] = (0.5 * ov[pred > 0] + (0, 127, 0)).astype(np.uint8)
+                cnts, _ = cv2.findContours((gt > 0).astype(np.uint8), cv2.RETR_EXTERNAL,
+                                           cv2.CHAIN_APPROX_SIMPLE)
+                cv2.drawContours(ov, cnts, -1, (0, 0, 255), 2)
+                cv2.imshow("pred (green) vs GT (red) - any key, q to quit", ov)
+                if cv2.waitKey(0) & 0xFF == ord("q"):
+                    show = False
+                    cv2.destroyAllWindows()
+        results[g] = scores
+
+    print(f"\n{'':8s} {'n':>4s} {'mean':>6s} {'median':>6s} {'min':>6s} {'<0.8':>5s}")
+    allv = []
+    for g, v in results.items():
+        allv += v
+        print(f"{g:8s} {len(v):4d} {np.mean(v):6.3f} {np.median(v):6.3f} {np.min(v):6.3f} "
+              f"{sum(x < 0.8 for x in v):5d}")
+    if len(results) > 1:
+        print(f"{'ALL':8s} {len(allv):4d} {np.mean(allv):6.3f} {np.median(allv):6.3f} "
+              f"{np.min(allv):6.3f} {sum(x < 0.8 for x in allv):5d}")
+    print(f"(repeat with --seed {seed})")
+    if show:
+        cv2.destroyAllWindows()
+    return results
+
+
 def inspect(images: str, n: int = 0, out: str = "", show: bool = True,
-            seed: int = 0) -> None:
+            seed=None) -> None:
     """Visual check with no ground truth. `images` = a file or a folder
-    (searched recursively). n > 0 picks n random images."""
+    (searched recursively, 'masks' folders skipped). n > 0: random subset."""
     import time
-    exts = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
-    p = Path(images)
-    paths = [p] if p.is_file() else sorted(q for q in p.rglob("*")
-                                           if q.suffix.lower() in exts)
-    if n and n < len(paths):
-        rng = np.random.default_rng(seed)
-        paths = [paths[i] for i in sorted(rng.choice(len(paths), n, replace=False))]
+    from image_segmentation.dataset import list_images
+    paths = _sample(list_images(images), n, seed)
     if out:
         Path(out).mkdir(parents=True, exist_ok=True)
 
@@ -168,13 +245,24 @@ def inspect(images: str, n: int = 0, out: str = "", show: bool = True,
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("--images", required=True, help="file or folder")
+    ap.add_argument("--dataset", nargs="?", const=DEFAULT_DATASET,
+                    help=f"evaluate on <dataset>/<Easy|Medium|Hard>/(images,masks) "
+                         f"(default path: {DEFAULT_DATASET}); --n = per difficulty")
+    ap.add_argument("--groups", help="e.g. Easy,Hard (with --dataset)")
+    ap.add_argument("--images", help="file or folder")
     ap.add_argument("--masks", help="GT folder; omit for visual-only mode")
-    ap.add_argument("--n", type=int, default=0, help="random sample size (visual mode)")
+    ap.add_argument("--n", type=int, default=0, help="random sample of n images (0 = all)")
+    ap.add_argument("--seed", type=int, default=None,
+                    help="seed for the random sample (default: random, printed)")
     ap.add_argument("--out", default="", help="save side-by-sides here (visual mode)")
     ap.add_argument("--show", action="store_true", help="display windows")
     a = ap.parse_args()
-    if a.masks:
-        evaluate(a.images, a.masks, a.show)
+    if a.dataset:
+        evaluate_dataset(a.dataset, a.n, a.seed,
+                         a.groups.split(",") if a.groups else None, a.show)
+    elif not a.images:
+        ap.error("give --dataset or --images")
+    elif a.masks:
+        evaluate(a.images, a.masks, a.show, a.n, a.seed)
     else:
-        inspect(a.images, a.n, a.out, a.show or not a.out)
+        inspect(a.images, a.n, a.out, a.show or not a.out, a.seed)

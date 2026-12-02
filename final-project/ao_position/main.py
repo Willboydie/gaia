@@ -10,7 +10,7 @@ Main entry point for later stages:
 
 CLI (2b, trajectory of the centre from a static camera):
     python -m ao_position.main video.mp4 --plot traj.png [--every 2]
-        [--calib calib.npz --diameter 1.0]
+        [--calib calib.npz --diameter 1.0] [--motion] [--colour-prior p.npz]
 
 Method notes (for the report):
   2a  Centroid = first image moments of the mask (m10/m00, m01/m00).
@@ -41,6 +41,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from image_segmentation.main import segment  # noqa: E402
+from image_segmentation.motion import motion_prior, sample_frames  # noqa: E402
 
 
 # ================================================================= data types
@@ -186,16 +187,17 @@ def floor_from_pose(cam_height: float, pitch_deg: float) -> Floor:
 # ================================================================= main entry
 def measure(img: np.ndarray, calib: Calib | None = None,
             diameter: float | None = None, floor: Floor | None = None,
-            mask: np.ndarray | None = None) -> AO:
+            mask: np.ndarray | None = None, prior: np.ndarray | None = None) -> AO:
     """Everything later stages need about the AO in one frame.
 
     img: BGR frame (raw; pass `calib` with distortion, don't pre-undistort
          unless you then pass a Calib with zero distortion).
     calib + diameter (m): adds 3D centre / distance.   + floor: adds height.
     mask: reuse a precomputed mask instead of calling segment().
+    prior: AO-location prior for segment() (e.g. a motion prior, video).
     """
     if mask is None:
-        mask, ell = segment(img, return_ellipse=True)
+        mask, ell = segment(img, return_ellipse=True, prior=prior)
     else:
         ell = None
     c = centroid(mask)
@@ -220,11 +222,14 @@ def measure(img: np.ndarray, calib: Calib | None = None,
 # ================================================================= 2b tracking
 def track(video: str, every: int = 1, max_frames: int | None = None,
           calib: Calib | None = None, diameter: float | None = None,
-          verbose: bool = True) -> dict:
+          verbose: bool = True, motion: bool = False) -> dict:
     """Centroid of the AO in every `every`-th frame of a video.
 
+    motion: build a motion prior from frames spread over the video first
+        (static camera; helps when the AO's colour does not stand out).
     Returns dict of arrays: t (s), x, y (px, NaN if not found), and X, Y, Z
     (m, camera frame) if calib + diameter given."""
+    prior = motion_prior(sample_frames(video)) if motion else None
     cap = cv2.VideoCapture(video)
     if not cap.isOpened():
         raise IOError(f"cannot open {video}")
@@ -237,7 +242,7 @@ def track(video: str, every: int = 1, max_frames: int | None = None,
         if not ok or (max_frames and len(out["t"]) >= max_frames):
             break
         if i % every == 0:
-            ao = measure(frame, calib, diameter)
+            ao = measure(frame, calib, diameter, prior=prior)
             x, y = ao.centroid if ao.found else (np.nan, np.nan)
             X, Y, Z = ao.centre_3d if ao.centre_3d is not None else (np.nan,) * 3
             for k, v in zip(out, (i / fps, x, y, X, Y, Z)):
@@ -350,13 +355,18 @@ if __name__ == "__main__":
     ap.add_argument("--pitch", type=float, default=0.0, help="camera pitch (deg, + up)")
     ap.add_argument("--plot", default="", help="save plot here (else show)")
     ap.add_argument("--save", default="", help="save trajectory to .npz")
+    ap.add_argument("--motion", action="store_true", help="use a motion prior (video)")
+    ap.add_argument("--colour-prior", help="learned colour prior .npz (train_prior.py)")
     a = ap.parse_args()
 
     calib = Calib.load(a.calib) if a.calib else None
+    if a.colour_prior:
+        from image_segmentation.main import set_colour_prior
+        set_colour_prior(a.colour_prior)
     is_video = Path(a.input).suffix.lower() in {".mp4", ".avi", ".mov", ".mkv", ".webm"}
 
     if is_video:
-        traj = track(a.input, a.every, a.max_frames, calib, a.diameter)
+        traj = track(a.input, a.every, a.max_frames, calib, a.diameter, motion=a.motion)
         print(json.dumps(swing_stats(traj), indent=2))
         if a.save:
             np.savez(a.save, **traj)

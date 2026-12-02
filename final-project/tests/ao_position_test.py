@@ -350,9 +350,12 @@ def inspect_images(images, n=0, out="", show=True, seed=0, **kw):
         cv2.destroyAllWindows()
 
 
-def inspect_video(video, every=1, out="", show=True, **kw):
+def inspect_video(video, every=1, out="", show=True, motion=False, **kw):
     """Play a video with the centroid and its trail drawn on.
     space = pause/resume, q = quit. Ends with the trajectory plot (2b)."""
+    if motion:
+        from image_segmentation.motion import motion_prior, sample_frames
+        kw["prior"] = motion_prior(sample_frames(video))
     cap = cv2.VideoCapture(video)
     if not cap.isOpened():
         raise IOError(f"cannot open {video}")
@@ -415,8 +418,13 @@ if __name__ == "__main__":
     ap.add_argument("--diameter", type=float, help="AO diameter (m)")
     ap.add_argument("--cam-height", type=float, help="camera height above floor (m)")
     ap.add_argument("--pitch", type=float, default=0.0, help="camera pitch (deg, + up)")
+    ap.add_argument("--motion", action="store_true", help="motion prior (video)")
+    ap.add_argument("--colour-prior", help="learned colour prior .npz")
     a = ap.parse_args()
 
+    if a.colour_prior:
+        from image_segmentation.main import set_colour_prior
+        set_colour_prior(a.colour_prior)
     kw = {}
     if a.calib:
         kw["calib"] = Calib.load(a.calib)
@@ -425,6 +433,6 @@ if __name__ == "__main__":
             kw["floor"] = floor_from_pose(a.cam_height, a.pitch)
     show = a.show or not a.out
     if Path(a.images).suffix.lower() in VID_EXTS:
-        inspect_video(a.images, a.every, a.out, show, **kw)
+        inspect_video(a.images, a.every, a.out, show, motion=a.motion, **kw)
     else:
         inspect_images(a.images, a.n, a.out, show, **kw)
