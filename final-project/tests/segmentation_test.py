@@ -104,7 +104,7 @@ def _sample(items: list, n: int, seed):
 
 
 def evaluate(images_dir: str, masks_dir: str, show: bool = False,
-             n: int = 0, seed=None) -> None:
+             n: int = 0, seed=None, out: str = "", save_every: int = 0) -> None:
     """IoU for every image with a same-named mask (relative path, any
     extension, recursive). n > 0: random subset of n pairs."""
     masks = {p.relative_to(masks_dir).with_suffix(""): p
@@ -124,6 +124,8 @@ def evaluate(images_dir: str, masks_dir: str, show: bool = False,
         s = iou(pred, gt)
         scores.append(s)
         print(f"{str(key):40s} IoU {s:.3f}")
+        if out and save_every and (len(scores) - 1) % save_every == 0:
+            save_panel(out, str(key).replace("/", "_"), img, pred, gt, s)
         if show:
             overlay = img.copy()
             overlay[pred > 0] = (0.5 * overlay[pred > 0] + (0, 127, 0)).astype(np.uint8)
@@ -145,8 +147,24 @@ def evaluate(images_dir: str, masks_dir: str, show: bool = False,
 DEFAULT_DATASET = "dataset/Dataset_25"
 
 
+def save_panel(out_dir, name, img, pred, gt, score):
+    """original | overlay (green = prediction, red = GT outline) | predicted mask,
+    saved as <out_dir>/<name>_iou<score>.png"""
+    ov = img.copy()
+    ov[pred > 0] = (0.5 * ov[pred > 0] + (0, 127, 0)).astype(np.uint8)
+    cnts, _ = cv2.findContours((gt > 0).astype(np.uint8), cv2.RETR_EXTERNAL,
+                               cv2.CHAIN_APPROX_SIMPLE)
+    cv2.drawContours(ov, cnts, -1, (0, 0, 255), max(2, img.shape[1] // 400))
+    cv2.putText(ov, f"IoU {score:.3f}", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 1.0,
+                (255, 255, 255), 2, cv2.LINE_AA)
+    side = np.hstack([img, ov, cv2.cvtColor(pred, cv2.COLOR_GRAY2BGR)])
+    Path(out_dir).mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(Path(out_dir) / f"{name}_iou{score:.3f}.png"), side)
+
+
 def evaluate_dataset(root: str = DEFAULT_DATASET, n: int = 0, seed=None,
-                     groups=None, show: bool = False) -> dict:
+                     groups=None, show: bool = False, out: str = "",
+                     save_every: int = 0) -> dict:
     """IoU on <root>/<Easy|Medium|Hard>/{images,masks}: n random pairs PER
     difficulty (0 = all), reported per difficulty and overall."""
     from image_segmentation.dataset import find_pairs, group_of
@@ -178,6 +196,8 @@ def evaluate_dataset(root: str = DEFAULT_DATASET, n: int = 0, seed=None,
             gt = cv2.imread(str(mask_p), cv2.IMREAD_GRAYSCALE)
             pred = segment(img)
             scores.append(iou(pred, gt))
+            if out and save_every and (len(scores) - 1) % save_every == 0:
+                save_panel(Path(out) / g, img_p.stem, img, pred, gt, scores[-1])
             print(f"  {img_p.name:30s} IoU {scores[-1]:.3f}")
             if show:
                 ov = img.copy()
@@ -254,15 +274,26 @@ if __name__ == "__main__":
     ap.add_argument("--n", type=int, default=0, help="random sample of n images (0 = all)")
     ap.add_argument("--seed", type=int, default=None,
                     help="seed for the random sample (default: random, printed)")
-    ap.add_argument("--out", default="", help="save side-by-sides here (visual mode)")
+    ap.add_argument("--save-every", type=int, default=0,
+                    help="save every n-th result panel (0 = don't save)")
+    ap.add_argument("--out", default="",
+                    help="folder for saved panels (default: results/<date_time>)")
     ap.add_argument("--show", action="store_true", help="display windows")
     a = ap.parse_args()
+    if a.save_every and not a.out:
+        from datetime import datetime
+        a.out = f"results/{datetime.now():%Y-%m-%d_%H-%M-%S}"
+    if a.save_every:
+        print(f"saving every {a.save_every} result(s) to {a.out}")
+    elif a.masks or a.dataset:
+        a.out = ""      # scoring modes: saving is controlled by --save-every alone
     if a.dataset:
         evaluate_dataset(a.dataset, a.n, a.seed,
-                         a.groups.split(",") if a.groups else None, a.show)
+                         a.groups.split(",") if a.groups else None, a.show,
+                         a.out, a.save_every)
     elif not a.images:
         ap.error("give --dataset or --images")
     elif a.masks:
-        evaluate(a.images, a.masks, a.show, a.n, a.seed)
+        evaluate(a.images, a.masks, a.show, a.n, a.seed, a.out, a.save_every)
     else:
         inspect(a.images, a.n, a.out, a.show or not a.out, a.seed)
