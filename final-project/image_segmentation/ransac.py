@@ -60,7 +60,9 @@ class Ellipse:
             return 0
         (cx, cy), _, _ = ell
         ang = np.arctan2(pts[:, 1] - cy, pts[:, 0] - cx)
-        return len(np.unique(((ang + np.pi) / (2 * np.pi) * bins).astype(int) % bins))
+        hit = np.zeros(bins, bool)
+        hit[((ang + np.pi) / (2 * np.pi) * bins).astype(int) % bins] = True
+        return int(hit.sum())
 
     @staticmethod
     def outline(ell, n: int = 180):
@@ -139,12 +141,13 @@ class RansacSegmenter:
     def __init__(self, iters=300, tol=0.01, keep=0.95, band=(0.85, 1.2),
                  polish_band=(0.95, 1.05), radial_cos=0.8, hough_param2=0.5,
                  n_hough=8, n_chains=15, chain_min=0.3, min_r=0.05, max_r=0.6,
-                 max_aspect=1.7, seed=0):
+                 max_aspect=1.7, max_score_pts=800, seed=0):
         self.iters, self.tol, self.keep = iters, tol, keep
         self.band, self.polish_band, self.radial_cos = band, polish_band, radial_cos
         self.hough_param2, self.n_hough = hough_param2, n_hough
         self.n_chains, self.chain_min = n_chains, chain_min
         self.min_r, self.max_r, self.max_aspect, self.seed = min_r, max_r, max_aspect, seed
+        self.max_score_pts = max_score_pts   # hypotheses are scored on a random subset (speed)
         self.last_ellipse = None
 
     # ------------------------------------------------------------ standalone
@@ -167,13 +170,16 @@ class RansacSegmenter:
         return [e for e in cands if self.plausible(e, data.L.shape)]
 
     def hough(self, data) -> list:
-        """Circles from Hough (gradient-direction voting) -> ellipses."""
+        """Circles from Hough (gradient-direction voting) -> ellipses (cached per image)."""
+        if getattr(data, "_hough", None) is not None:
+            return list(data._hough)
         H, W = data.contrast.shape
         c = cv2.HoughCircles(cv2.GaussianBlur(data.contrast, (0, 0), 2), cv2.HOUGH_GRADIENT_ALT,
                              1.5, 0.1 * min(H, W), param1=150, param2=self.hough_param2,
                              minRadius=int(self.min_r * min(H, W)),
                              maxRadius=int(self.max_r * min(H, W)))
-        return [] if c is None else [Ellipse.from_circle(*xyr) for xyr in c[0][:self.n_hough]]
+        data._hough = [] if c is None else [Ellipse.from_circle(*xyr) for xyr in c[0][:self.n_hough]]
+        return list(data._hough)
 
     def chains(self, data, rng) -> list:
         """The AO outline is usually one of the longest smooth curves: robust
@@ -202,37 +208,95 @@ class RansacSegmenter:
         coverage of their inliers (one continuous outline beats scattered
         clutter); of near-best ones (>= keep * best) the LARGEST wins (outer
         silhouette beats inner shading rings). Then refit on inliers.
-        ref + band: only accept sizes within band x size(ref)."""
+        ref + band: only accept sizes within band x size(ref).
+
+        All hypotheses are generated and scored at once (vectorised): each is
+        the conic through 5 random points (non-ellipses are discarded)."""
         tol = self.tol if tol is None else tol
         iters = self.iters if iters is None else iters
         if len(pts) < 20:
             return None
-        hyps = []
-        for _ in range(iters):
-            try:
-                e = cv2.fitEllipse(pts[rng.choice(len(pts), 5, replace=False)])
-            except cv2.error:
-                continue
-            if not self.plausible(e, shape):
-                continue
-            if ref is not None and not band[0] <= Ellipse.radius(e) / Ellipse.radius(ref) <= band[1]:
-                continue
-            inl = pts[Ellipse.dist(pts, e) < max(1.5, tol * Ellipse.radius(e))]
-            if len(inl) >= 5:
-                hyps.append((Ellipse.coverage(inl, e), e[1][0] * e[1][1], e))
-        if not hyps:
+        pts = np.asarray(pts, np.float64)
+        sub = (pts if len(pts) <= self.max_score_pts            # score hypotheses on a subset,
+               else pts[rng.choice(len(pts), self.max_score_pts, replace=False)])   # polish on all
+        hyp = self._hypotheses(sub, iters, rng)                  # (M, 5): cx, cy, a, b, theta
+        if len(hyp) == 0:
             return None
-        top = max(h[0] for h in hyps)
-        e = max((h for h in hyps if h[0] >= self.keep * top), key=lambda h: h[1])[2]
-        for _ in range(2):                                # least-squares polish on inliers
-            inl = pts[Ellipse.dist(pts, e) < max(1.5, tol * Ellipse.radius(e))]
-            if len(inl) < 5:
+        cx, cy, A, B, T = hyp.T
+        # plausibility (vectorised version of Ellipse.plausible)
+        H, W = shape
+        lo, hi = np.minimum(A, B), np.maximum(A, B)
+        ok = ((lo >= self.min_r * min(H, W)) & (hi <= 3.0 * max(H, W)) & (hi / lo <= self.max_aspect)
+              & (cx >= -W) & (cx <= 2 * W) & (cy >= -H) & (cy <= 2 * H))
+        if ref is not None:
+            ratio = (A + B) / 2 / Ellipse.radius(ref)
+            ok &= (ratio >= band[0]) & (ratio <= band[1])
+        cx, cy, A, B, T = cx[ok], cy[ok], A[ok], B[ok], T[ok]
+        if len(cx) == 0:
+            return None
+        # distance of every point to every hypothesis (M, P), and inliers
+        dx, dy = sub[None, :, 0] - cx[:, None], sub[None, :, 1] - cy[:, None]
+        c, s_ = np.cos(T)[:, None], np.sin(T)[:, None]
+        x, y = dx * c + dy * s_, -dx * s_ + dy * c
+        rr = np.sqrt((x / A[:, None]) ** 2 + (y / B[:, None]) ** 2)
+        dist = np.abs(rr - 1.0) * np.minimum(A, B)[:, None]
+        inl = dist < np.maximum(1.5, tol * (A + B) / 2)[:, None]
+        n_inl = inl.sum(1)
+        # angular coverage: number of 180 bins (around each centre) holding an inlier
+        bins = ((np.arctan2(dy, dx) + np.pi) / (2 * np.pi) * 180).astype(np.int64) % 180
+        hit = np.zeros((len(cx), 180), bool)
+        rows = np.broadcast_to(np.arange(len(cx))[:, None], bins.shape)
+        hit[rows[inl], bins[inl]] = True
+        cov = np.where(n_inl >= 5, hit.sum(1), -1)
+        if cov.max() < 0:
+            return None
+        near = np.nonzero(cov >= self.keep * cov.max())[0]
+        i = near[np.argmax((A * B)[near])]                     # largest of the near-best
+        e = ((float(cx[i]), float(cy[i])), (float(2 * A[i]), float(2 * B[i])), float(np.degrees(T[i])))
+        pts32 = pts.astype(np.float32)
+        for _ in range(2):                                     # least-squares polish on inliers
+            inl_all = pts32[Ellipse.dist(pts32, e) < max(1.5, tol * Ellipse.radius(e))]
+            if len(inl_all) < 5:
                 break
-            new = cv2.fitEllipse(inl)
+            new = cv2.fitEllipse(inl_all)
             if not self.plausible(new, shape):
                 break
             e = new
         return e
+
+    @staticmethod
+    def _hypotheses(pts, n, rng):
+        """n random 5-point conics, kept if they are real ellipses.
+        Returns (M, 5) array: cx, cy, semi-axis a, semi-axis b, angle (rad)."""
+        m = pts.mean(0)
+        sc = np.sqrt(((pts - m) ** 2).sum(1).mean()) + 1e-9    # normalise for stability
+        q = (pts - m) / sc
+        idx = np.argsort(rng.random((n, len(q))), axis=1)[:, :5] if len(q) < 64 else \
+            rng.integers(0, len(q), (n, 5))
+        S = q[idx]                                             # (n, 5, 2)
+        x, y = S[..., 0], S[..., 1]
+        D = np.stack([x * x, x * y, y * y, x, y, np.ones_like(x)], -1)   # (n, 5, 6)
+        # null vector of each 5x6 system (the conic a b c d e f) via signed 5x5 minors
+        # (Cramer / cross-product rule): ~3x faster than a batched SVD
+        minors = np.stack([np.delete(D, i, axis=2) for i in range(6)], 1)   # (n, 6, 5, 5)
+        conic = np.linalg.det(minors) * np.array([1, -1, 1, -1, 1, -1.0])
+        conic /= np.linalg.norm(conic, axis=1, keepdims=True) + 1e-300
+        a, b, c, d, e, f = conic.T
+        disc = b * b - 4 * a * c
+        ell = disc < -1e-12                                    # ellipse condition
+        a, b, c, d, e, f = (v[ell] for v in (a, b, c, d, e, f))
+        den = 4 * a * c - b * b
+        x0 = (b * e - 2 * c * d) / den                         # centre
+        y0 = (b * d - 2 * a * e) / den
+        f0 = a * x0 * x0 + b * x0 * y0 + c * y0 * y0 + d * x0 + e * y0 + f
+        Mq = np.stack([np.stack([a, b / 2], -1), np.stack([b / 2, c], -1)], -2)
+        lam, vec = np.linalg.eigh(Mq)                          # axes from the quadratic form
+        with np.errstate(invalid="ignore", divide="ignore"):
+            ax = np.sqrt(-f0[:, None] / lam)                   # (M, 2) semi-axes
+        good = np.all(np.isfinite(ax), 1) & np.all(ax > 0, 1)
+        ax, vec, x0, y0 = ax[good], vec[good], x0[good], y0[good]
+        theta = np.arctan2(vec[:, 1, 0], vec[:, 0, 0])         # direction of the first axis
+        return np.column_stack([x0 * sc + m[0], y0 * sc + m[1], ax[:, 0] * sc, ax[:, 1] * sc, theta])
 
     def refine(self, data, ell, rng=None):
         """Two passes: a wide band, then a tight one around the first result."""

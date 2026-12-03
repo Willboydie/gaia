@@ -52,6 +52,11 @@ def test_output_format():
     assert set(np.unique(m)) <= {0, 255}
 
 
+def test_threaded_matches_serial():
+    img, _ = make_globe(occlude=True)
+    assert np.array_equal(segment(img, threaded=True), segment(img, threaded=False))
+
+
 def test_greyscale_input():
     img, _ = make_globe()
     m = segment(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY))

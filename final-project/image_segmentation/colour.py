@@ -1,13 +1,26 @@
 """Colour: hand-made Earth prior, colour clusters and scores (ColourCues), and
 Gaussian mixture models (GMMSegmenter: unsupervised; AdaptiveGMM: per-image,
 learned from an ellipse)."""
+import warnings
+from contextlib import contextmanager
 from itertools import combinations
 
 import cv2
 import numpy as np
+from sklearn.exceptions import ConvergenceWarning
 from sklearn.mixture import GaussianMixture
 
+from .parallel import parallel
 from .ransac import Ellipse
+
+
+@contextmanager
+def _quiet():
+    """The GMMs deliberately stop early (max_iter) for speed and the fit is already
+    good enough, so hide sklearn's "did not converge" warning around GMM fits."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ConvergenceWarning)
+        yield
 
 
 class ColourCues:
@@ -22,11 +35,12 @@ class ColourCues:
 
     def __init__(self, blue_h=(90, 130), s_min=60, v_min=40, white_s_max=50,
                  white_v_min=140, cloud_sigma=0.03, cloud_min_blue=0.15,
-                 n_clusters=6, l_weight=0.5, seed=0):
+                 n_clusters=6, l_weight=0.5, cluster_step=3, cluster_attempts=2, seed=0):
         self.blue_h, self.s_min, self.v_min = blue_h, s_min, v_min
         self.white_s_max, self.white_v_min = white_s_max, white_v_min
         self.cloud_sigma, self.cloud_min_blue = cloud_sigma, cloud_min_blue
         self.n_clusters, self.l_weight, self.seed = n_clusters, l_weight, seed
+        self.cluster_step, self.cluster_attempts = cluster_step, cluster_attempts
 
     # ------------------------------------------------------------ standalone
     def segment(self, data) -> np.ndarray:
@@ -58,14 +72,15 @@ class ColourCues:
     def clusters(self, data) -> list:
         """k-means colour clusters (no assumption about the AO's colour)."""
         F = np.stack([self.l_weight * data.L.astype(np.float32), data.a, data.b], -1)
-        X = F[::3, ::3][data.valid[::3, ::3]].astype(np.float32)
+        st = self.cluster_step
+        X = F[::st, ::st][data.valid[::st, ::st]].astype(np.float32)
         k = self.n_clusters
         if len(X) < k * 10:
             return []
         cv2.setRNGSeed(self.seed)
         _, _, centres = cv2.kmeans(X, k, None,
                                    (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 20, 0.5),
-                                   2, cv2.KMEANS_PP_CENTERS)
+                                   self.cluster_attempts, cv2.KMEANS_PP_CENTERS)
         lab = ((F.reshape(-1, 1, 3) - centres[None]) ** 2).sum(-1).argmin(1).reshape(data.L.shape)
         return [((lab == c) & data.valid).astype(np.float32) for c in range(k)]
 
@@ -166,7 +181,8 @@ class GMMSegmenter:
         rng = np.random.default_rng(self.seed)
         gmm = GaussianMixture(self.K, covariance_type="full", init_params="k-means++",
                               n_init=3, reg_covar=1e-6, random_state=self.seed)
-        gmm.fit(_sample(X[valid.ravel()], self.max_pixels, rng))
+        with _quiet():
+            gmm.fit(_sample(X[valid.ravel()], self.max_pixels, rng))
         R = gmm.predict_proba(X).reshape(*shape, self.K) * valid[..., None]
         best, ao, ao_blob = -1.0, None, None
         for size in range(1, self.max_merge + 1):
@@ -219,13 +235,17 @@ class AdaptiveGMM:
     """Learn THIS image's AO / background colours from a first estimate."""
 
     def __init__(self, k_fg=4, k_bg=6, fg_scale=0.85, bg_scale=1.15, max_pixels=3000,
-                 l_weight=0.5, reg=4.0, seed=0):
+                 l_weight=0.5, reg=4.0, stride=2, max_iter=10, seed=0):
+        """stride: probability is evaluated on every stride-th pixel, then upsampled.
+        max_iter: EM iterations per GMM fit."""
+        self.stride, self.max_iter = stride, max_iter
         self.k_fg, self.k_bg, self.fg_scale, self.bg_scale = k_fg, k_bg, fg_scale, bg_scale
         self.max_pixels, self.l_weight, self.reg, self.seed = max_pixels, l_weight, reg, seed
 
-    def probability(self, data, ell, rng=None):
+    def probability(self, data, ell, rng=None, threaded: bool = False):
         """P(AO | colour) per pixel (HxW float32), or None if too few pixels.
-        AO colours from inside fg_scale x ell, background from outside bg_scale x ell."""
+        AO colours from inside fg_scale x ell, background from outside bg_scale x ell.
+        threaded: fit the two GMMs in parallel."""
         rng = rng if rng is not None else np.random.default_rng(self.seed)
         shape, valid = data.L.shape, data.valid
         fg = Ellipse.fill(ell, shape, self.fg_scale) & valid
@@ -233,10 +253,19 @@ class AdaptiveGMM:
         if fg.sum() < 50 or bg.sum() < 50:
             return None
         X = features(data, self.l_weight)
-        g_fg = self._gmm(self.k_fg).fit(_sample(X[fg.ravel()], self.max_pixels, rng))
-        g_bg = self._gmm(self.k_bg).fit(_sample(X[bg.ravel()], self.max_pixels, rng))
-        llr = np.clip(g_fg.score_samples(X) - g_bg.score_samples(X), -30, 30)
-        return (1 / (1 + np.exp(-llr))).reshape(shape).astype(np.float32) * valid
+        X_fg = _sample(X[fg.ravel()], self.max_pixels, rng)
+        X_bg = _sample(X[bg.ravel()], self.max_pixels, rng)
+        with _quiet():                  # warning filters are process-wide: covers the threads too
+            g_fg, g_bg = parallel([lambda: self._gmm(self.k_fg).fit(X_fg),
+                                   lambda: self._gmm(self.k_bg).fit(X_bg)], threaded)
+        # score every `stride`-th pixel, then upsample (colour varies smoothly; much faster)
+        st = self.stride
+        Xs = X.reshape(*shape, 3)[::st, ::st].reshape(-1, 3)
+        llr = np.clip(g_fg.score_samples(Xs) - g_bg.score_samples(Xs), -30, 30)
+        p = (1 / (1 + np.exp(-llr))).reshape(shape[0] // st + (shape[0] % st > 0), -1).astype(np.float32)
+        if st > 1:
+            p = cv2.resize(p, shape[::-1], interpolation=cv2.INTER_LINEAR)
+        return p * valid
 
     def segment(self, data, ell, t=0.5) -> np.ndarray:
         """Standalone given an initial ellipse: threshold the probability."""
@@ -244,5 +273,5 @@ class AdaptiveGMM:
         return np.zeros(data.L.shape, np.uint8) if p is None else ((p > t) * 255).astype(np.uint8)
 
     def _gmm(self, k):
-        return GaussianMixture(k, covariance_type="full", init_params="k-means++", max_iter=30,
-                               reg_covar=self.reg, random_state=self.seed)
+        return GaussianMixture(k, covariance_type="full", init_params="k-means++",
+                               max_iter=self.max_iter, reg_covar=self.reg, random_state=self.seed)

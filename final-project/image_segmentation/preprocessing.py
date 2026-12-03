@@ -8,24 +8,24 @@ import numpy as np
 @dataclass
 class PreprocessData:
     """Everything the methods need, at working resolution (<= max_side px)."""
-    small: np.ndarray        # HxWx3 BGR, downscaled input
-    scale: float             # working size = original size * scale
-    valid: np.ndarray        # HxW bool: not black rotation padding
-    interior: np.ndarray     # HxW bool: valid and away from padding / frame edge
-    img_wb: np.ndarray       # HxWx3 BGR, white-balanced (shades of grey)
-    L: np.ndarray            # HxW uint8, raw lightness            -> colour methods
-    contrast: np.ndarray     # HxW uint8, CLAHE lightness          -> edge methods
-    a: np.ndarray            # HxW int16, green(-) / red(+), 0 = neutral
-    b: np.ndarray            # HxW int16, blue(-) / yellow(+), 0 = neutral
-    saturation: np.ndarray   # HxW float, chroma sqrt(a^2 + b^2)
-    edges: np.ndarray        # HxW uint8, Canny edges (0 outside interior)
-    gx: np.ndarray           # HxW float32, horizontal gradient of blurred contrast
-    gy: np.ndarray           # HxW float32, vertical gradient
-    prior: np.ndarray | None = None   # optional HxW [0,1] AO-location prior (e.g. motion)
+    small: np.ndarray               # HxWx3 BGR, downscaled input
+    scale: float                    # working size = original size * scale
+    valid: np.ndarray               # HxW bool: not black rotation padding
+    interior: np.ndarray            # HxW bool: valid and away from padding / frame edge
+    img_wb: np.ndarray              # HxWx3 BGR, white-balanced (shades of grey)
+    L: np.ndarray                   # HxW uint8, raw lightness            -> colour methods
+    contrast: np.ndarray            # HxW uint8, CLAHE lightness          -> edge methods
+    a: np.ndarray                   # HxW int16, green(-) / red(+), 0 = neutral
+    b: np.ndarray                   # HxW int16, blue(-) / yellow(+), 0 = neutral
+    saturation: np.ndarray          # HxW float, chroma sqrt(a^2 + b^2)
+    edges: np.ndarray               # HxW uint8, Canny edges (0 outside interior)
+    gx: np.ndarray                  # HxW float32, horizontal gradient of blurred contrast
+    gy: np.ndarray                  # HxW float32, vertical gradient
+    prior: np.ndarray | None = None # optional HxW [0,1] AO-location prior (e.g. motion)
 
 
 class Preprocessor:
-    def __init__(self, max_side=640, p=6, clip=2.0, tiles=8, canny=(50, 150),
+    def __init__(self, max_side=480, p=6, clip=2.0, tiles=8, canny=(50, 150),
                  pad_thresh=4, border=4):
         self.max_side, self.p, self.clip, self.tiles = max_side, p, clip, tiles
         self.canny, self.pad_thresh, self.border = canny, pad_thresh, border
