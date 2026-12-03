@@ -133,6 +133,5 @@ def segment(img: np.ndarray, seed: int = 0, return_ellipse: bool = False,
     ell = Ellipse.scale(ell, 1 / data.scale) if ell is not None else Ellipse.of_mask(mask)
     return mask, ell
 
-
 def set_colour_prior(p) -> None:   # stub: other tools call it behind optional flags
     pass
