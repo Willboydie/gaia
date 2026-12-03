@@ -1,0 +1,1095 @@
+<title>KLT Drift Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: same lab-bench system as the Pixel to Sphere page. A worked explanation that alternates
+   short reading blocks with live instruments: one KLT step, then a chain of steps that drifts. */
+:root {
+  --bg: #eef1f4;
+  --surface: #ffffff;
+  --sunken: #f5f7f9;
+  --ink: #15202b;
+  --muted: #5a6774;
+  --line: #d3dae1;
+  --ui: #1f4f7a;
+  --truth: #1f5fd6;     /* where the point really is */
+  --track: #c26400;     /* where KLT thinks it is */
+  --err: #ae1fbf;       /* the gap between them */
+  --good: #03845d;
+  --warn: #b42318;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1318; --surface: #151c23; --sunken: #111820; --ink: #e2e8ee; --muted: #93a1ae; --line: #29343f;
+    --ui: #8cb8e6; --truth: #6aa6ff; --track: #f5a524; --err: #e77cf5; --good: #3fd3a0; --warn: #ff7a6b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1318; --surface: #151c23; --sunken: #111820; --ink: #e2e8ee; --muted: #93a1ae; --line: #29343f;
+  --ui: #8cb8e6; --truth: #6aa6ff; --track: #f5a524; --err: #e77cf5; --good: #3fd3a0; --warn: #ff7a6b;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.55; }
+.wrap {
+  max-width: 1180px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 64px;
+  display: grid; gap: 26px;
+}
+header { display: grid; gap: 8px; max-width: 74ch; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+h1 { font-family: var(--font-display); font-weight: 600; font-size: clamp(28px, 4vw, 40px); line-height: 1.1; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--font-display); font-weight: 600; font-size: 22px; margin: 0; text-wrap: balance; }
+h3 { font-family: var(--font-display); font-weight: 600; font-size: 16px; margin: 0; }
+p { margin: 0; }
+.lede { color: var(--muted); font-size: 16px; }
+.mono { font-family: var(--font-mono); }
+.c-truth { color: var(--truth); font-weight: 500; }
+.c-track { color: var(--track); font-weight: 500; }
+.c-err { color: var(--err); font-weight: 500; }
+
+section.block { display: grid; gap: 14px; }
+.reading { display: grid; gap: 10px; max-width: 74ch; }
+.reading ol, .reading ul { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.eq {
+  font-family: var(--font-mono); font-size: 14px; background: var(--sunken); border: 1px solid var(--line);
+  border-radius: 8px; padding: 10px 14px; overflow-x: auto; white-space: nowrap; line-height: 1.9;
+}
+
+/* instrument 1 */
+.inst1 { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 0; overflow: hidden; }
+.side { padding: 16px; border-right: 1px solid var(--line); display: grid; gap: 14px; align-content: start; }
+.views { padding: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-content: start; min-width: 0; }
+.view { display: grid; gap: 6px; min-width: 0; }
+.view .cap { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.view .cap b { color: var(--ink); font-weight: 600; }
+canvas { display: block; width: 100%; max-width: 100%; }
+.sq { aspect-ratio: 1 / 1; border-radius: 6px; image-rendering: pixelated; touch-action: none; }
+#cA { cursor: crosshair; }
+.ctl { display: grid; gap: 2px; }
+.ctl label { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); }
+.ctl output { font-family: var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+input[type="range"] { width: 100%; accent-color: var(--ui); }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { padding: 6px 11px; font-size: 13px; cursor: pointer; color: var(--muted); border-right: 1px solid var(--line); }
+.seg label:last-of-type { border-right: 0; }
+.seg input:checked + label { background: var(--ui); color: var(--surface); }
+.seg input:focus-visible + label { outline: 2px solid var(--ui); outline-offset: -2px; }
+.chk { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+.chk input { accent-color: var(--ui); }
+dl.vals { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; font-size: 13.5px; }
+dl.vals dt { color: var(--muted); }
+dl.vals dd { margin: 0; font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.sw.ring { background: transparent !important; border: 2px solid; }
+
+/* diagram + growth */
+.two { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.diagram { padding: 12px; overflow-x: auto; }
+.diagram svg { width: 100%; min-width: 520px; height: auto; display: block; }
+svg text { font-family: var(--font-mono); font-size: 12px; fill: var(--muted); }
+svg .t-ink { fill: var(--ink); }
+svg .t-truth { fill: var(--truth); }
+svg .t-track { fill: var(--track); }
+svg .t-err { fill: var(--err); }
+svg .s-truth { stroke: var(--truth); fill: none; }
+svg .s-track { stroke: var(--track); fill: none; }
+svg .s-err { stroke: var(--err); fill: none; }
+svg .s-line { stroke: var(--line); fill: none; }
+svg .s-muted { stroke: var(--muted); fill: none; }
+svg .f-truth { fill: var(--truth); }
+svg .f-track { fill: var(--track); }
+svg .f-surface { fill: var(--surface); }
+.rules { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rule { background: var(--sunken); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; gap: 6px; }
+.rule .big { font-family: var(--font-mono); font-size: 17px; color: var(--ink); }
+.rule p { font-size: 13.5px; color: var(--muted); }
+
+/* instrument 2 */
+.inst2 { padding: 16px; display: grid; gap: 16px; }
+.controls2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 22px; align-items: end; }
+.row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.row .lbl { font-size: 13px; color: var(--muted); }
+button {
+  font: inherit; font-size: 13px; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--sunken); color: var(--ink); cursor: pointer;
+}
+button.primary { background: var(--ui); color: var(--surface); border-color: var(--ui); font-weight: 600; }
+button:hover { border-color: var(--ui); }
+button:focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }
+.progress { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); }
+.out2 { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; }
+.stack { display: grid; gap: 12px; align-content: start; min-width: 0; }
+#plot { aspect-ratio: 16 / 8; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+#frame { aspect-ratio: 230 / 104; border-radius: 6px; image-rendering: pixelated; }
+#zoom { aspect-ratio: 1 / 1; max-width: 220px; border-radius: 6px; image-rendering: pixelated; }
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tile { background: var(--sunken); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 2px; }
+.tile .k { font-size: 12px; color: var(--muted); }
+.tile .v { font-family: var(--font-mono); font-size: 16px; font-variant-numeric: tabular-nums; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
+th { color: var(--muted); font-weight: 500; }
+td { font-family: var(--font-mono); }
+th:first-child, td:first-child { text-align: left; }
+.empty { color: var(--muted); font-family: var(--font-body); text-align: left; }
+
+table.words td { font-family: var(--font-body); text-align: left; white-space: normal; vertical-align: top; }
+table.words th { text-align: left; }
+table.words { min-width: 560px; }
+
+/* landscape instrument */
+.inst3 { padding: 16px; display: grid; gap: 14px; }
+.maps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.map { display: grid; gap: 6px; min-width: 0; }
+.map .cap { display: grid; gap: 0; font-size: 12.5px; color: var(--muted); }
+.map .cap b { color: var(--ink); font-weight: 600; font-size: 13.5px; }
+.map canvas { image-rendering: auto; }
+.ramp { display: inline-block; width: 70px; height: 10px; border-radius: 3px; vertical-align: middle;
+  background: linear-gradient(90deg, #0d1b2a, #1f4f7a, #3f8fb0, #9fd3c7, #f4efde); }
+#prof { aspect-ratio: 16 / 6; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.card { padding: 14px 16px; display: grid; gap: 6px; align-content: start; }
+.card p { font-size: 14px; color: var(--muted); }
+.note { font-size: 13px; color: var(--muted); max-width: 90ch; }
+
+@media (max-width: 900px) {
+  .inst1, .two, .out2, .cards { grid-template-columns: 1fr; }
+  .side { border-right: 0; border-bottom: 1px solid var(--line); }
+}
+@media (max-width: 900px) {
+  .maps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .views, .rules, .tiles { grid-template-columns: 1fr; }
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Task 3 · Rotation estimation · Point tracking</div>
+    <h1>Why KLT drifts when you track every frame</h1>
+    <p class="lede">KLT finds where a small patch of image went from one frame to the next. Each answer is slightly wrong, and the next step starts from that wrong answer. Over hundreds of frames the small errors add up. Below you can run one KLT step, then chain many steps and watch the error build.</p>
+  </header>
+
+  <!-- ===================================================== 1. one step -->
+  <section class="block" aria-labelledby="h-one">
+    <div class="reading">
+      <h2 id="h-one">One KLT step</h2>
+      <p>KLT is two pieces of work. <strong>Shi–Tomasi</strong> picks points worth tracking. <strong>Lucas–Kanade</strong> then finds where each point moved.</p>
+      <ol>
+        <li><strong>Cut a template.</strong> Take the 21 × 21 pixel window around the point in frame A.</li>
+        <li><strong>Guess where it went</strong> in frame B. With nothing better, guess "it didn't move".</li>
+        <li><strong>Compare and correct.</strong> Subtract the window at the guess in B from the template. The brightness slopes of the template tell you which shift would make that difference smaller. Move the guess by that shift.</li>
+        <li><strong>Repeat</strong> until the correction is under 0.01 px.</li>
+      </ol>
+      <p>Step 3 assumes the image is close to a straight slope over the distance moved, which only holds for shifts of a pixel or two. For bigger motion KLT first runs on <strong>shrunk copies of both frames</strong> (a pyramid), where a 6 px shift looks like 1.5 px, then refines on the full-size frames.</p>
+    </div>
+    <div class="eq">G·Δd = b,&nbsp;&nbsp; G = Σ<sub>window</sub> [ I<sub>x</sub>²  I<sub>x</sub>I<sub>y</sub> ; I<sub>x</sub>I<sub>y</sub>  I<sub>y</sub>² ],&nbsp;&nbsp; b = Σ<sub>window</sub> [ I<sub>x</sub> ; I<sub>y</sub> ] · ( template − B(x + d) ),&nbsp;&nbsp; d ← d + Δd</div>
+    <p class="note">I<sub>x</sub>, I<sub>y</sub> are the template's brightness slopes. G says how strongly the window is textured in each direction. Shi–Tomasi keeps a point only if G's smaller eigenvalue is large, meaning the texture pins the point down in both directions. On a straight stripe one eigenvalue is near zero and movement along the stripe can't be measured.</p>
+
+    <div class="panel inst1">
+      <div class="side">
+        <div class="row">
+          <span class="lbl">Texture</span>
+          <div class="seg" role="radiogroup" aria-label="Texture">
+            <input type="radio" name="tex1" id="t1-speckle" value="speckle" checked><label for="t1-speckle">Speckle (like the globe)</label>
+            <input type="radio" name="tex1" id="t1-stripes" value="stripes"><label for="t1-stripes">Stripes</label>
+          </div>
+        </div>
+        <div class="ctl"><label for="dx">True motion, x <output id="o-dx"></output></label><input id="dx" type="range" min="-8" max="8" step="0.1" value="2.3"></div>
+        <div class="ctl"><label for="dy">True motion, y <output id="o-dy"></output></label><input id="dy" type="range" min="-8" max="8" step="0.1" value="-1.2"></div>
+        <div class="ctl"><label for="nz1">Image noise <output id="o-nz1"></output></label><input id="nz1" type="range" min="0" max="12" step="0.5" value="2"></div>
+        <div class="ctl"><label for="lv1">Pyramid levels <output id="o-lv1"></output></label><input id="lv1" type="range" min="0" max="3" step="1" value="3"></div>
+        <label class="chk" for="score1"><input type="checkbox" id="score1"> Show Shi–Tomasi corner strength on frame A</label>
+        <dl class="vals">
+          <dt>True motion</dt><dd id="r1-true"></dd>
+          <dt>KLT estimate</dt><dd id="r1-est"></dd>
+          <dt class="c-err">Error</dt><dd id="r1-err" class="c-err"></dd>
+          <dt>Iterations per level</dt><dd id="r1-it"></dd>
+          <dt>Corner strength (λ<sub>min</sub>)</dt><dd id="r1-lam"></dd>
+        </dl>
+      </div>
+      <div class="views">
+        <div class="view">
+          <div class="cap"><b>Frame A</b><span>click to choose the point</span></div>
+          <canvas id="cA" class="sq" tabindex="0" aria-label="Frame A. Click to choose the point to track."></canvas>
+          <div class="legend"><span><i class="sw" style="background:var(--track)"></i>point and its 21 × 21 window</span></div>
+        </div>
+        <div class="view">
+          <div class="cap"><b>Frame B</b><span>shifted by the true motion, new noise</span></div>
+          <canvas id="cB" class="sq" aria-label="Frame B with the true position and the KLT search path."></canvas>
+          <div class="legend">
+            <span><i class="sw ring" style="border-color:var(--truth)"></i>true position</span>
+            <span><i class="sw" style="background:var(--track)"></i>KLT's path and answer</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="note">Try: set the pyramid to 0 levels and push the motion above about 2 px; KLT stops short or wanders off. Switch to stripes and see the error grow along the stripes. Raise the noise and the answer jitters by a few hundredths of a pixel.</p>
+  </section>
+
+  <!-- ===================================================== 1b. pyramid + landscape -->
+  <section class="block" aria-labelledby="h-pyr">
+    <div class="reading">
+      <h2 id="h-pyr">The pyramid and the error landscape</h2>
+      <p>Take every possible shift d and ask: if the point had moved by d, how different would the template be from frame B at that spot? Map that difference over all shifts and you get the <strong>error landscape</strong>. The true shift is its lowest dip.</p>
+      <p>Lucas–Kanade is a ball rolling downhill from its starting guess, which is "no motion" unless something better is known. Each iteration takes one step along the local slope.</p>
+      <p><strong>The problem.</strong> The correction step assumes the brightness changes along a straight slope over the distance moved: I(x + d) ≈ I(x) + I′(x)·d. On fine speckle that only holds for a pixel or two. At full size the landscape is full of dips about a blob-width (2–3 px) apart. Start further than that from the true shift and the slope points into the wrong dip.</p>
+      <p><strong>The fix: shrink the images.</strong> The pyramid keeps blurred, shrunk copies of both frames at ½, ¼ and ⅛ size. Shrinking helps in three ways:</p>
+      <ul>
+        <li><strong>The motion shrinks with the image.</strong> A 6 px shift is 0.75 px at ⅛ size.</li>
+        <li><strong>The fine speckle blurs away</strong>, leaving one broad valley.</li>
+        <li><strong>The window covers more of the scene.</strong> At ⅛ size the 21 × 21 window spans 168 px of the original image.</li>
+      </ul>
+      <p><strong>Coarse to fine.</strong> KLT solves at the smallest size first, doubles the answer and uses it as the starting guess one size up. At every level the remaining correction is under about a pixel, the only case the method handles well. The coarse levels find roughly where the point went; the full-size level adds the sub-pixel precision.</p>
+    </div>
+    <div class="eq">⅛ size: true 0.75 px → found 0.7 &nbsp;⟶&nbsp; ¼: start at 1.4 → 1.5 &nbsp;⟶&nbsp; ½: start at 3.0 → 3.0 &nbsp;⟶&nbsp; full size: start at 6.0 → 6.02 px</div>
+
+    <div class="panel inst3">
+      <div class="row">
+        <span class="lbl">Uses the frames, point and settings from "One KLT step". Try:</span>
+        <button type="button" id="pz-small">2 px move</button>
+        <button type="button" id="pz-big0">6 px move, no pyramid</button>
+        <button type="button" id="pz-big3">6 px move, 3 levels</button>
+        <button type="button" id="pz-stripes">Stripes, 3 levels</button>
+      </div>
+      <div class="maps">
+        <div class="map"><div class="cap"><b>Level 3 · ⅛ size</b><span id="lsc3"></span></div><canvas id="ls3" class="sq" aria-label="Error landscape at one-eighth size"></canvas></div>
+        <div class="map"><div class="cap"><b>Level 2 · ¼ size</b><span id="lsc2"></span></div><canvas id="ls2" class="sq" aria-label="Error landscape at quarter size"></canvas></div>
+        <div class="map"><div class="cap"><b>Level 1 · ½ size</b><span id="lsc1"></span></div><canvas id="ls1" class="sq" aria-label="Error landscape at half size"></canvas></div>
+        <div class="map"><div class="cap"><b>Level 0 · full size</b><span id="lsc0"></span></div><canvas id="ls0" class="sq" aria-label="Error landscape at full size"></canvas></div>
+      </div>
+      <div class="legend">
+        <span><i class="ramp"></i>&nbsp;difference: dark = good match, light = poor match</span>
+        <span>→ white arrows: the step Lucas–Kanade would take from that guess (its slope map)</span>
+        <span><i class="sw ring" style="border-color:var(--truth)"></i>true shift</span>
+        <span><i class="sw" style="background:var(--track);border-radius:2px"></i>starting guess, path and answer at that level</span>
+      </div>
+      <p class="note">Each map covers shifts from −12 to +12 px in full-size pixels, so the four maps line up: the true shift sits at the same spot in all of them. The middle of each map is "no motion". Every arrow is drawn the same length; only its direction is meaningful. Arrows that point at the dark pit mean a guess there would be pulled to the right answer. A greyed map is a level the current setting doesn't use.</p>
+      <canvas id="prof" aria-label="Cross-section of the error landscape along the direction of motion, one curve per pyramid level"></canvas>
+      <div class="legend">
+        <span><i class="sw" style="background:var(--good)"></i>level 3 (⅛)</span>
+        <span><i class="sw" style="background:var(--truth)"></i>level 2 (¼)</span>
+        <span><i class="sw" style="background:var(--err)"></i>level 1 (½)</span>
+        <span><i class="sw" style="background:var(--ink)"></i>level 0 (full)</span>
+        <span>dashed: no motion (the starting guess) and the true shift</span>
+      </div>
+      <p class="note">A slice through the maps along the line from "no motion" to the true shift, each curve scaled to its own maximum. The full-size curve is bumpy, with a wrong dip close to the start. The smaller sizes smooth it into one valley that slopes towards the true shift from far away.</p>
+    </div>
+    <p class="note"><strong>How far it reaches:</strong> each level roughly doubles the largest shift KLT can find. That is about 1–2 px with no pyramid and about 15 px with 3 levels, as in our script. The single 60 px jump in the simulation further down lost every point because its 2-level pyramid reaches only about 8 px. For a jump that big, KLT needs a starting guess, such as a prediction from the last rotation estimate.</p>
+  </section>
+
+  <!-- ===================================================== 2. mechanism -->
+  <section class="block" aria-labelledby="h-why">
+    <div class="reading">
+      <h2 id="h-why">Why the errors pile up</h2>
+      <p>When KLT runs frame after frame, step <em>k</em> cuts its template around the point's <strong>estimated</strong> position from step <em>k − 1</em>, not its true position. KLT keeps no memory of what the point looked like at the start. So if step 1 lands 0.02 px to the left, step 2 faithfully tracks the texture that sits 0.02 px to the left, and adds its own error on top.</p>
+      <p>Nothing ever pulls the estimate back. The error after N steps is the <strong>sum of every step's error</strong>.</p>
+    </div>
+    <div class="two">
+      <div class="panel diagram">
+        <svg viewBox="0 0 620 250" role="img" aria-label="Diagram: the true position moves in a straight line while the tracked estimate drifts away, because each new template is cut at the previous estimate.">
+          <line x1="40" y1="200" x2="600" y2="200" class="s-line" stroke-width="1"/>
+          <text x="40" y="226">frame 0</text><text x="170" y="226">frame 1</text><text x="300" y="226">frame 2</text><text x="430" y="226">frame 3</text><text x="545" y="226">frame 4</text>
+          <!-- true path -->
+          <line x1="60" y1="120" x2="580" y2="120" class="s-truth" stroke-width="2"/>
+          <text x="600" y="116" text-anchor="end" class="t-truth">true position</text>
+          <!-- estimates: cumulative errors 0, +9, +4, +17, +26 (px, drawn upward = error) -->
+          <polyline points="60,120 190,111 320,116 450,103 570,94" class="s-track" stroke-width="2"/>
+          <!-- templates re-cut at estimates -->
+          <rect x="44" y="104" width="32" height="32" class="s-track" stroke-width="1.4" stroke-dasharray="3 3"/>
+          <rect x="174" y="95" width="32" height="32" class="s-track" stroke-width="1.4" stroke-dasharray="3 3"/>
+          <rect x="304" y="100" width="32" height="32" class="s-track" stroke-width="1.4" stroke-dasharray="3 3"/>
+          <rect x="434" y="87" width="32" height="32" class="s-track" stroke-width="1.4" stroke-dasharray="3 3"/>
+          <circle cx="60" cy="120" r="5" class="f-track"/>
+          <circle cx="190" cy="111" r="5" class="f-track"/><circle cx="190" cy="120" r="5" class="s-truth" stroke-width="2"/>
+          <circle cx="320" cy="116" r="5" class="f-track"/><circle cx="320" cy="120" r="5" class="s-truth" stroke-width="2"/>
+          <circle cx="450" cy="103" r="5" class="f-track"/><circle cx="450" cy="120" r="5" class="s-truth" stroke-width="2"/>
+          <circle cx="570" cy="94" r="5" class="f-track"/><circle cx="570" cy="120" r="5" class="s-truth" stroke-width="2"/>
+          <!-- error brackets -->
+          <line x1="582" y1="94" x2="582" y2="120" class="s-err" stroke-width="2"/>
+          <text x="560" y="150" text-anchor="end" class="t-err">e₁ + e₂ + e₃ + e₄</text>
+          <text x="190" y="150" text-anchor="middle" class="t-err">e₁</text>
+          <text x="320" y="150" text-anchor="middle" class="t-err">e₁ + e₂</text>
+          <text x="450" y="150" text-anchor="middle" class="t-err">e₁ + e₂ + e₃</text>
+          <text x="125" y="60" text-anchor="middle" class="t-track">step 1 lands a bit high</text>
+          <path d="M 150 66 Q 175 80 186 96" class="s-muted" stroke-width="1"/>
+          <text x="330" y="44" text-anchor="middle" class="t-ink">step 2 cuts its template here,</text>
+          <text x="330" y="60" text-anchor="middle" class="t-ink">around the wrong spot</text>
+          <path d="M 260 66 Q 220 80 206 96" class="s-muted" stroke-width="1"/>
+          <text x="40" y="186">dashed boxes: the template each step cuts</text>
+        </svg>
+      </div>
+      <div class="stack">
+        <p>Each step's error has two parts, and they grow at different rates:</p>
+        <div class="rules">
+          <div class="rule">
+            <h3>Random part</h3>
+            <div class="big">grows like σ · √N</div>
+            <p>Noise makes each estimate jitter by some σ either way. Jitters partly cancel, so 540 steps give √540 ≈ 23 times one step's jitter, not 540 times.</p>
+          </div>
+          <div class="rule">
+            <h3>Systematic part</h3>
+            <div class="big">grows like b · N</div>
+            <p>A bias b that always pushes the same way, such as under-measuring tiny motions, never cancels. 540 steps give 540 times the bias.</p>
+          </div>
+        </div>
+        <p><strong>The key point:</strong> a step's error depends on the image (noise, texture, interpolation, compression), not on how far the point moved. Splitting the same 60 px of motion into 540 tiny steps instead of 9 bigger ones means paying 540 errors instead of 9: about 8 times more random error and 60 times more systematic error.</p>
+      </div>
+    </div>
+
+    <div class="reading">
+      <h3>It's dead reckoning</h3>
+      <p>Each step measures how far the point moved since the last frame, which is a velocity times Δt. The position is the running sum of those steps. Nothing ever measures the position directly, so nothing corrects the sum. Navigating with only an IMU works the same way and drifts for the same reason. The IMU just has one more sum in the chain: acceleration is added up once to get velocity and again to get position.</p>
+    </div>
+    <div class="panel tablewrap">
+      <table class="words">
+        <thead><tr><th></th><th>KLT, frame to frame (one sum)</th><th>IMU accelerometer (two sums)</th></tr></thead>
+        <tbody>
+          <tr><td>Random error in each measurement</td><td>Position error grows like √N (a random walk)</td><td>Position error grows like t<sup>1.5</sup></td></tr>
+          <tr><td>Constant bias in each measurement</td><td>Position error grows like N: <strong>linear</strong></td><td>Position error grows like ½·b·t²: <strong>quadratic</strong></td></tr>
+          <tr><td>What the error builds up with</td><td><strong>The number of comparisons.</strong> Each costs about the same error whether the point moved 0.1 px or 7 px, so comparing frames further apart cuts the total</td><td><strong>Elapsed time.</strong> Reading the sensor less often doesn't help: a bias in acceleration adds up over every second regardless</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">In our video the bias part dominated: every point lagged together. That part grows linearly with the number of steps. The random part only grows with √N.</p>
+    <div class="reading">
+      <h3>The fixes match navigation too</h3>
+    </div>
+    <div class="panel tablewrap">
+      <table class="words">
+        <thead><tr><th>In navigation</th><th>For KLT on the globe</th></tr></thead>
+        <tbody>
+          <tr><td>A GPS fix: an absolute position</td><td>Compare with the point's original patch from frame 0. Nothing builds up, but the surface looks less like the original as it turns, so matching gets harder</td></tr>
+          <tr><td>Taking a fix only every so often</td><td>Keyframes: the error builds only per hop between keyframes</td></tr>
+          <tr><td>Loop closure in SLAM: recognising a place you've been before</td><td>The 3c "one period later" match: the globe comes back to the same view, which resets the total</td></tr>
+          <tr><td>A Kalman filter combining the IMU and GPS</td><td>Combining frame-to-frame tracks with checks against older keyframes</td></tr>
+          <tr><td>Several IMUs voting</td><td>RANSAC across many points: it catches one bad point, but not a bias every point shares</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===================================================== 3. chain sim -->
+  <section class="block" aria-labelledby="h-try">
+    <div class="reading">
+      <h2 id="h-try">Try it: chain many steps</h2>
+      <p>Twelve points sit on a speckle texture that slides 60 px to the right over 18 s (540 frames at 30 fps), about the motion near the centre of our globe in the test clip. Each frame gets fresh noise and is rounded to 8-bit grey levels, like a camera. The page runs real pyramidal KLT on these frames, with the same 0.5 px forward–backward check as our script.</p>
+      <p>Choose how many steps to split the 18 s into, then press <strong>Run</strong>. The plot shows each point's error along the direction of motion. Positive means ahead of the truth, negative means lagging behind.</p>
+    </div>
+    <div class="panel inst2">
+      <div class="row">
+        <span class="lbl">Steps over 18 s</span>
+        <div class="seg" role="radiogroup" aria-label="Number of KLT steps">
+          <input type="radio" name="steps" id="n540" value="540" checked><label for="n540">540 (every frame)</label>
+          <input type="radio" name="steps" id="n90" value="90"><label for="n90">90</label>
+          <input type="radio" name="steps" id="n18" value="18"><label for="n18">18</label>
+          <input type="radio" name="steps" id="n9" value="9"><label for="n9">9 (2 s steps)</label>
+          <input type="radio" name="steps" id="n1" value="1"><label for="n1">1 (one jump)</label>
+        </div>
+      </div>
+      <div class="controls2">
+        <div class="ctl"><label for="nz2">Image noise <output id="o-nz2"></output></label><input id="nz2" type="range" min="0" max="10" step="0.5" value="2"></div>
+        <div class="ctl"><label for="bias">Added bias per step <output id="o-bias"></output></label><input id="bias" type="range" min="0" max="0.02" step="0.0005" value="0"></div>
+        <div class="ctl"><label for="chg">Surface changes over 18 s <output id="o-chg"></output></label><input id="chg" type="range" min="0" max="0.6" step="0.05" value="0"></div>
+        <div class="row">
+          <button type="button" class="primary" id="run">Run</button>
+          <button type="button" id="preset-ours">Add a bias like our video</button>
+          <button type="button" id="preset-clean">Reset to noise only</button>
+        </div>
+      </div>
+      <p class="note"><strong>Added bias</strong> shortens every measured shift by this many pixels, both forward and backward. It stands in for any effect that under-measures motion, which this page can't simulate from first principles. "Like our video" sets 0.0065 px per step: over 540 steps that is a 3.5 px lag, about the 6 % we saw. <strong>Surface changes</strong> slowly blends in a different texture, like the globe turning and the light shifting, so far-apart frames look less alike.</p>
+      <div class="out2">
+        <div class="stack">
+          <canvas id="plot" aria-label="Error along the motion for each tracked point against time"></canvas>
+          <div class="legend">
+            <span><i class="sw" style="background:var(--muted)"></i>each point's error</span>
+            <span><i class="sw" style="background:var(--err)"></i>mean error (the shared, systematic part)</span>
+            <span><i class="sw" style="background:var(--warn)"></i>× point lost (failed the forward–backward check)</span>
+          </div>
+        </div>
+        <div class="stack">
+          <canvas id="frame" aria-label="Latest simulated frame with true and tracked positions"></canvas>
+          <div class="legend">
+            <span><i class="sw ring" style="border-color:var(--truth)"></i>true position</span>
+            <span><i class="sw" style="background:var(--track)"></i>KLT's position</span>
+          </div>
+          <div class="row" style="align-items:flex-start">
+            <canvas id="zoom" aria-label="Close-up of point 1: true position and tracked position"></canvas>
+            <p class="note" style="flex:1;min-width:140px">Close-up of point 1, 8× enlarged. The blue crosshair is where the texture under the point really is now; the amber dot is where KLT says it is.</p>
+          </div>
+          <div class="tiles">
+            <div class="tile"><span class="k">Step size</span><span class="v" id="k-step">—</span></div>
+            <div class="tile"><span class="k">Mean error (shared lag)</span><span class="v c-err" id="k-mean">—</span></div>
+            <div class="tile"><span class="k">Spread between points</span><span class="v" id="k-sd">—</span></div>
+            <div class="tile"><span class="k">Points lost</span><span class="v" id="k-lost">—</span></div>
+          </div>
+          <div class="progress" id="prog" aria-live="polite"></div>
+        </div>
+      </div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Run</th><th>Steps</th><th>Noise</th><th>Bias / step</th><th>Surface change</th><th>Mean error</th><th>% of 60 px</th><th>Spread</th><th>Lost</th></tr></thead>
+          <tbody id="hist"><tr><td class="empty" colspan="9">Runs appear here so you can compare them. The first one starts automatically.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="reading">
+      <h3>What the default run shows</h3>
+      <ul>
+        <li><strong>540 steps end about 0.3 px ahead of the truth, and all 12 points move together.</strong> 9 steps end within 0.01 px. Same images, same tracker; only the number of steps differs.</li>
+        <li><strong>It isn't the noise.</strong> Set the noise to 0 and the 540-step drift is almost unchanged. KLT itself measures each 0.1 px step very slightly wrong, always in the same direction. Part of that comes from stopping once the correction drops under 0.01 px (with a far stricter stopping rule the drift falls from about 0.31 to 0.20 px). The rest comes from reading the image at in-between pixel positions by blending neighbouring pixels (bilinear interpolation). Both errors are about the same size whether the step is 0.1 px or 7 px, so they pile up with the number of steps.</li>
+        <li><strong>The random part is small.</strong> With noise, the points spread apart by only about 0.05 px after 540 steps. The shared drift is six times bigger.</li>
+        <li><strong>One jump of 60 px loses every point.</strong> A 2-level pyramid can only reach a few pixels without a predicted starting position.</li>
+        <li><strong>Add the bias "like our video"</strong> and the 540-step fan slides about 3 px below zero, while 9 steps barely move. Add surface change and the long gaps start to suffer instead.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ===================================================== 4. FB check -->
+  <section class="block" aria-labelledby="h-fb">
+    <div class="reading">
+      <h2 id="h-fb">Why the forward–backward check doesn't catch it</h2>
+      <p>The check tracks a point from A to B, then back from B to A, and drops the point if it doesn't come back within 0.5 px. That catches a step where KLT got confused and jumped. It can't catch a bias that works the same way in both directions. If every measurement comes out 2 % short, the forward step comes up 2 % short and so does the backward step. The point returns to within a whisker of where it started and passes.</p>
+      <p>RANSAC has the same blind spot one level up. When every point lags by the same fraction, the lagging points still fit one rotation, just a slightly smaller one. In our test clip RANSAC accepted 98 % of the every-frame KLT tracks while they were lagging. The drift only showed up in the texture match and in the rotation rate coming out 6 % low.</p>
+    </div>
+  </section>
+
+  <!-- ===================================================== 5. remedies -->
+  <section class="block" aria-labelledby="h-fix">
+    <div class="reading">
+      <h2 id="h-fix">How to keep it from piling up</h2>
+    </div>
+    <div class="cards">
+      <div class="panel card">
+        <h3>Compare against a keyframe</h3>
+        <p>Measure the current frame against a frame 1–2 s back, not the previous frame. Each comparison then spans a real, several-pixel motion, and over 18 s there are about 9 hops instead of 540. This is Step 3 of the rotation plan, and it is why "KLT, 2 s steps" didn't drift in our test.</p>
+      </div>
+      <div class="panel card">
+        <h3>Check against the original look</h3>
+        <p>Every so often, compare the point's current patch with its very first patch (NCC, or an affine fit as Shi and Tomasi proposed). If it no longer matches, drop the point and detect a new one. This catches slow drift that the frame-to-frame checks can't see.</p>
+      </div>
+      <div class="panel card">
+        <h3>Predict, then refine</h3>
+        <p>For long gaps, predict where each point should be from the last rotation estimate and start KLT there. The search then only has to correct a small error, so even big jumps stay within the pyramid's reach.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="h-ours">
+    <div class="reading">
+      <h2 id="h-ours">What this means for our video</h2>
+      <p>On the globe the motion is about 0.1 px per frame. In our test, every-frame KLT came out about 6 % slow, and all its points lagged together. A random error alone can't do that: it would spread the points out but keep them centred on the truth. So something makes each tiny step come out slightly short.</p>
+      <p>KLT's own per-step error, shown above, is real but too small to explain it: on these clean synthetic frames it is about 0.5 % over 18 s, and in the opposite direction. Something in the real video adds a much larger lag. The likely candidate is the video compression, which tends to copy slowly moving areas unchanged from the previous frame, so KLT sees "no motion" more often than it should. That cause hasn't been tested yet.</p>
+      <p>Whatever the cause, the fix is the same: fewer, longer comparisons against a keyframe.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ------------------------------------------------------------ helpers */
+  function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function gauss(r) { var u = 0; while (u === 0) u = r(); var v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+  function h2(ix, iy, s) {
+    var n = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(s, 1442695041)) | 0;
+    n = Math.imul(n ^ (n >>> 13), 1274126177); n ^= n >>> 16; return (n >>> 0) / 4294967296;
+  }
+  function vn(x, y, s) {
+    var ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+    var u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+    var a = h2(ix, iy, s), b = h2(ix + 1, iy, s), c = h2(ix, iy + 1, s), d = h2(ix + 1, iy + 1, s);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  }
+  function texVal(kind, x, y, s) {
+    if (kind === "stripes") return 0.5 + 0.42 * Math.sin(2 * Math.PI * (0.8 * x + 0.6 * y) / 8);
+    var v = 0.62 * vn(x / 2.6, y / 2.6, s) + 0.38 * vn(x / 6.5, y / 6.5, s + 17);
+    return Math.min(1, Math.max(0, (v - 0.12) / 0.76));
+  }
+  // texture moves by (sx, sy): pixel i shows the texture at i - sx
+  function makeFrame(w, h, o) {
+    var d = new Float32Array(w * h), k = 0;
+    for (var j = 0; j < h; j++) {
+      for (var i = 0; i < w; i++, k++) {
+        var x = i - o.sx + 500, y = j - o.sy + 500;
+        var v = texVal(o.kind, x, y, o.seedA);
+        if (o.blend > 0) v = (1 - o.blend) * v + o.blend * texVal(o.kind, x, y, o.seedB);
+        var g = 25 + 205 * v;
+        if (o.noise > 0) g += o.noise * gauss(o.rng);
+        g = Math.round(g);
+        d[k] = g < 0 ? 0 : g > 255 ? 255 : g;
+      }
+    }
+    return { d: d, w: w, h: h };
+  }
+  function grads(L) {
+    var w = L.w, h = L.h, d = L.d, gx = new Float32Array(w * h), gy = new Float32Array(w * h);
+    for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) {
+      var k = j * w + i;
+      gx[k] = (d[j * w + Math.min(w - 1, i + 1)] - d[j * w + Math.max(0, i - 1)]) / 2;
+      gy[k] = (d[Math.min(h - 1, j + 1) * w + i] - d[Math.max(0, j - 1) * w + i]) / 2;
+    }
+    L.gx = gx; L.gy = gy; return L;
+  }
+  function down(L) {
+    var w = L.w, h = L.h, d = L.d, K = [1, 4, 6, 4, 1], tmp = new Float32Array(w * h);
+    for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) {
+      var s = 0; for (var m = 0; m < 5; m++) s += K[m] * d[j * w + Math.min(w - 1, Math.max(0, i + m - 2))];
+      tmp[j * w + i] = s / 16;
+    }
+    var w2 = (w + 1) >> 1, h2_ = (h + 1) >> 1, out = new Float32Array(w2 * h2_);
+    for (var j2 = 0; j2 < h2_; j2++) for (var i2 = 0; i2 < w2; i2++) {
+      var s2 = 0; for (var n = 0; n < 5; n++) s2 += K[n] * tmp[Math.min(h - 1, Math.max(0, 2 * j2 + n - 2)) * w + Math.min(w - 1, 2 * i2)];
+      out[j2 * w2 + i2] = s2 / 16;
+    }
+    return { d: out, w: w2, h: h2_ };
+  }
+  function pyramid(L0, n) { var p = [grads(L0)]; for (var l = 1; l <= n; l++) p.push(grads(down(p[l - 1]))); return p; }
+  function samp(arr, w, h, x, y) {
+    if (x < 0) x = 0; else if (x > w - 1.0001) x = w - 1.0001;
+    if (y < 0) y = 0; else if (y > h - 1.0001) y = h - 1.0001;
+    var ix = x | 0, iy = y | 0, fx = x - ix, fy = y - iy, k = iy * w + ix;
+    var a = arr[k], b = arr[k + 1], c = arr[k + w], d = arr[k + w + 1];
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  }
+
+  /* Pyramidal Lucas-Kanade, the same scheme as OpenCV's calcOpticalFlowPyrLK:
+     21x21 window, gradients from the template frame, stop at 30 iterations or
+     a correction under 0.01 px. Returns the full-resolution answer and the path. */
+  var HALF = 10, NWIN = (2 * HALF + 1) * (2 * HALF + 1);
+  var T = new Float32Array(NWIN), TX = new Float32Array(NWIN), TY = new Float32Array(NWIN);
+  function lk(PA, PB, px, py, levels, wantPath) {
+    var gx = 0, gy = 0, path = wantPath ? [] : null, its = [], lam0 = 0;
+    for (var L = levels; L >= 0; L--) {
+      var A = PA[L], B = PB[L], s = 1 / (1 << L), x0 = px * s, y0 = py * s;
+      var a = 0, b = 0, c = 0, k = 0;
+      for (var v = -HALF; v <= HALF; v++) for (var u = -HALF; u <= HALF; u++, k++) {
+        var xx = x0 + u, yy = y0 + v;
+        T[k] = samp(A.d, A.w, A.h, xx, yy);
+        var ix = samp(A.gx, A.w, A.h, xx, yy), iy = samp(A.gy, A.w, A.h, xx, yy);
+        TX[k] = ix; TY[k] = iy; a += ix * ix; b += ix * iy; c += iy * iy;
+      }
+      var det = a * c - b * b;
+      var lam = ((a + c) - Math.sqrt((a - c) * (a - c) + 4 * b * b)) / 2 / NWIN;
+      if (L === 0) lam0 = lam;
+      if (det < 1e-3) return { ok: false, x: px + gx, y: py + gy, path: path, its: its, lam: lam0 };
+      var dx = gx, dy = gy, it = 0;
+      for (; it < 30; it++) {
+        var bx = 0, by = 0; k = 0;
+        for (var v2 = -HALF; v2 <= HALF; v2++) for (var u2 = -HALF; u2 <= HALF; u2++, k++) {
+          var diff = T[k] - samp(B.d, B.w, B.h, x0 + u2 + dx, y0 + v2 + dy);
+          bx += diff * TX[k]; by += diff * TY[k];
+        }
+        var ddx = (c * bx - b * by) / det, ddy = (a * by - b * bx) / det;
+        dx += ddx; dy += ddy;
+        if (path) path.push({ x: px + dx / s, y: py + dy / s, L: L });
+        if (ddx * ddx + ddy * ddy < 1e-4) { it++; break; }
+      }
+      its.push(it);
+      if (L > 0) { gx = 2 * dx; gy = 2 * dy; } else { gx = dx; gy = dy; }
+    }
+    return { ok: true, x: px + gx, y: py + gy, path: path, its: its, lam: lam0 };
+  }
+
+  function tokens() {
+    var cs = getComputedStyle(document.documentElement);
+    var g = function (n) { return cs.getPropertyValue(n).trim(); };
+    return { surface: g("--surface"), sunken: g("--sunken"), ink: g("--ink"), muted: g("--muted"), line: g("--line"),
+      truth: g("--truth"), track: g("--track"), err: g("--err"), warn: g("--warn"), good: g("--good"), mono: g("--font-mono") };
+  }
+  function fit(c) {
+    var r = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    var w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    return { w: w, h: h, dpr: dpr };
+  }
+  function greyCanvas(L, x0, y0, w, h) {
+    var c = document.createElement("canvas"); c.width = w; c.height = h;
+    var ctx = c.getContext("2d"), im = ctx.createImageData(w, h);
+    for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) {
+      var v = L.d[(y0 + j) * L.w + (x0 + i)], k = (j * w + i) * 4;
+      im.data[k] = im.data[k + 1] = im.data[k + 2] = v; im.data[k + 3] = 255;
+    }
+    ctx.putImageData(im, 0, 0); return c;
+  }
+  function fmt(x, dp) { var s = x.toFixed(dp); if (/^-0\.?0*$/.test(s)) s = s.slice(1); return s.replace("-", "−"); }
+  function $(id) { return document.getElementById(id); }
+
+  /* ------------------------------------------------------------ instrument 1 */
+  var S1 = 256, CROP = 128, C0 = (S1 - CROP) / 2;
+  var s1 = { kind: "speckle", dx: 2.3, dy: -1.2, noise: 2, levels: 3, px: 128, py: 128, score: false };
+  var s1cache = { key: "", PA: null, PB: null, scoreMap: null, imgA: null, imgB: null };
+
+  function scoreMap(L) {
+    // min eigenvalue of the 21x21 structure tensor, via integral images, over the crop
+    var w = L.w, h = L.h, n = w * h, ixx = new Float64Array((w + 1) * (h + 1)), ixy = new Float64Array((w + 1) * (h + 1)), iyy = new Float64Array((w + 1) * (h + 1));
+    for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) {
+      var k = j * w + i, gx = L.gx[k], gy = L.gy[k], q = (j + 1) * (w + 1) + (i + 1);
+      ixx[q] = gx * gx + ixx[q - 1] + ixx[q - w - 1] - ixx[q - w - 2];
+      ixy[q] = gx * gy + ixy[q - 1] + ixy[q - w - 1] - ixy[q - w - 2];
+      iyy[q] = gy * gy + iyy[q - 1] + iyy[q - w - 1] - iyy[q - w - 2];
+    }
+    function box(I, i, j) {
+      var x0 = Math.max(0, i - HALF), y0 = Math.max(0, j - HALF), x1 = Math.min(w, i + HALF + 1), y1 = Math.min(h, j + HALF + 1);
+      return I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0];
+    }
+    var out = new Float32Array(CROP * CROP), mx = 0;
+    for (var jj = 0; jj < CROP; jj++) for (var ii = 0; ii < CROP; ii++) {
+      var a = box(ixx, ii + C0, jj + C0), b = box(ixy, ii + C0, jj + C0), c = box(iyy, ii + C0, jj + C0);
+      var lam = ((a + c) - Math.sqrt((a - c) * (a - c) + 4 * b * b)) / 2 / NWIN;
+      out[jj * CROP + ii] = lam; if (lam > mx) mx = lam;
+    }
+    return { d: out, max: mx };
+  }
+
+  function update1() {
+    var key = [s1.kind, s1.dx, s1.dy, s1.noise].join("|");
+    if (key !== s1cache.key) {
+      var A = makeFrame(S1, S1, { kind: s1.kind, sx: 0, sy: 0, seedA: 3, seedB: 9, blend: 0, noise: s1.noise, rng: mulberry32(11) });
+      var B = makeFrame(S1, S1, { kind: s1.kind, sx: s1.dx, sy: s1.dy, seedA: 3, seedB: 9, blend: 0, noise: s1.noise, rng: mulberry32(29) });
+      s1cache.PA = pyramid(A, 3); s1cache.PB = pyramid(B, 3);
+      s1cache.imgA = greyCanvas(A, C0, C0, CROP, CROP); s1cache.imgB = greyCanvas(B, C0, C0, CROP, CROP);
+      s1cache.scoreMap = null; s1cache.key = key;
+    }
+    if (s1.score && !s1cache.scoreMap) s1cache.scoreMap = scoreMap(s1cache.PA[0]);
+    var r = lk(s1cache.PA, s1cache.PB, s1.px, s1.py, s1.levels, true);
+    var ex = r.x - s1.px, ey = r.y - s1.py, er = Math.hypot(ex - s1.dx, ey - s1.dy);
+    $("r1-true").textContent = "(" + fmt(s1.dx, 2) + ", " + fmt(s1.dy, 2) + ") px";
+    $("r1-est").textContent = r.ok ? "(" + fmt(ex, 3) + ", " + fmt(ey, 3) + ") px" : "failed (no texture)";
+    $("r1-err").textContent = r.ok ? fmt(er, 3) + " px" : "—";
+    var its = r.its.slice(), lvls = []; for (var L = s1.levels; L >= 0; L--) lvls.push(L);
+    $("r1-it").textContent = its.map(function (n, i) { return "L" + lvls[i] + ":" + n; }).join("  ");
+    $("r1-lam").textContent = fmt(r.lam, 1);
+    draw1(r);
+    scheduleLandscape(r);
+  }
+
+  /* ------------------------------------------------------------ error landscape */
+  var RANGE = 12, NG = 49;
+  var RAMP = [[13, 27, 42], [31, 79, 122], [63, 143, 176], [159, 211, 199], [244, 239, 222]];
+  var lsPending = false, lsR = null;
+  function scheduleLandscape(r) {
+    lsR = r; if (lsPending) return; lsPending = true;
+    requestAnimationFrame(function () { lsPending = false; drawLandscape(lsR); });
+  }
+  function templ(A, x0, y0) {
+    var t = { T: new Float32Array(NWIN), gx: new Float32Array(NWIN), gy: new Float32Array(NWIN), a: 0, b: 0, c: 0 }, k = 0;
+    for (var v = -HALF; v <= HALF; v++) for (var u = -HALF; u <= HALF; u++, k++) {
+      t.T[k] = samp(A.d, A.w, A.h, x0 + u, y0 + v);
+      var ix = samp(A.gx, A.w, A.h, x0 + u, y0 + v), iy = samp(A.gy, A.w, A.h, x0 + u, y0 + v);
+      t.gx[k] = ix; t.gy[k] = iy; t.a += ix * ix; t.b += ix * iy; t.c += iy * iy;
+    }
+    return t;
+  }
+  function ssdAt(B, t, x0, y0, dx, dy) {
+    var s = 0, k = 0;
+    for (var v = -HALF; v <= HALF; v++) for (var u = -HALF; u <= HALF; u++, k++) {
+      var e = t.T[k] - samp(B.d, B.w, B.h, x0 + u + dx, y0 + v + dy); s += e * e;
+    }
+    return s / NWIN;
+  }
+  function lkStep(B, t, x0, y0, dx, dy) {
+    var bx = 0, by = 0, k = 0;
+    for (var v = -HALF; v <= HALF; v++) for (var u = -HALF; u <= HALF; u++, k++) {
+      var e = t.T[k] - samp(B.d, B.w, B.h, x0 + u + dx, y0 + v + dy); bx += e * t.gx[k]; by += e * t.gy[k];
+    }
+    var det = t.a * t.c - t.b * t.b; if (det < 1e-3) return [0, 0];
+    return [(t.c * bx - t.b * by) / det, (t.a * by - t.b * bx) / det];
+  }
+  function rampCol(x) {
+    x = (x > 0 ? Math.min(1, x) : 0) * (RAMP.length - 1);
+    var i = Math.min(RAMP.length - 2, Math.floor(x)), f = x - i, a = RAMP[i], b = RAMP[i + 1];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  }
+  function arrow(ctx, x0, y0, x1, y1, head) {
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    var dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 1) return;
+    var ux = dx / L, uy = dy / L, h = Math.min(head, L * 0.6);
+    ctx.beginPath(); ctx.moveTo(x1, y1);
+    ctx.lineTo(x1 - ux * h - uy * h * 0.5, y1 - uy * h + ux * h * 0.5);
+    ctx.lineTo(x1 - ux * h + uy * h * 0.5, y1 - uy * h - ux * h * 0.5); ctx.closePath(); ctx.fill();
+  }
+
+  function drawLandscape(r) {
+    if (!s1cache.PA || !r) return;
+    var T_ = tokens(), used = s1.levels;
+    // path per level, in full-size shift units, with the starting guess first
+    var byLevel = {}, prevEnd = [0, 0];
+    for (var L = used; L >= 0; L--) {
+      var pts = r.path.filter(function (q) { return q.L === L; }).map(function (q) { return [q.x - s1.px, q.y - s1.py]; });
+      byLevel[L] = { start: prevEnd, pts: pts };
+      if (pts.length) prevEnd = pts[pts.length - 1];
+    }
+    var profiles = [];
+    for (var lv = 0; lv <= 3; lv++) {
+      var A = s1cache.PA[lv], B = s1cache.PB[lv], s = 1 / (1 << lv), x0 = s1.px * s, y0 = s1.py * s, t = templ(A, x0, y0);
+      // the map
+      var vals = new Float64Array(NG * NG), mn = Infinity, mx = -Infinity;
+      for (var j = 0; j < NG; j++) for (var i = 0; i < NG; i++) {
+        var dX = -RANGE + 2 * RANGE * i / (NG - 1), dY = -RANGE + 2 * RANGE * j / (NG - 1);
+        var v = ssdAt(B, t, x0, y0, dX * s, dY * s); vals[j * NG + i] = v;
+        if (v < mn) mn = v; if (v > mx) mx = v;
+      }
+      var oc = document.createElement("canvas"); oc.width = NG; oc.height = NG;
+      var octx = oc.getContext("2d"), im = octx.createImageData(NG, NG);
+      for (var q = 0; q < NG * NG; q++) {
+        var c = rampCol(Math.sqrt((vals[q] - mn) / ((mx - mn) || 1)));
+        im.data[q * 4] = c[0]; im.data[q * 4 + 1] = c[1]; im.data[q * 4 + 2] = c[2]; im.data[q * 4 + 3] = 255;
+      }
+      octx.putImageData(im, 0, 0);
+      var cv = $("ls" + lv), dim = fit(cv), ctx = cv.getContext("2d"), W = dim.w, dpr = dim.dpr;
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(oc, 0, 0, W, dim.h);
+      var C = function (dx, dy) { return [(dx + RANGE) / (2 * RANGE) * W, (dy + RANGE) / (2 * RANGE) * dim.h]; };
+      // the slope map: Lucas-Kanade's own step from a grid of guesses
+      var G = 9, cell = 2 * RANGE / (G - 1);
+      ctx.lineWidth = 1.2 * dpr;
+      for (var gj = 0; gj < G; gj++) for (var gi = 0; gi < G; gi++) {
+        var gx = -RANGE + gi * cell, gy = -RANGE + gj * cell, st = lkStep(B, t, x0, y0, gx * s, gy * s);
+        var fx = st[0] / s, fy = st[1] / s, m = Math.hypot(fx, fy); if (m < 1e-6) continue;
+        var len = cell * 0.62 / m, p0 = C(gx, gy), p1 = C(gx + fx * len, gy + fy * len);
+        ctx.strokeStyle = "rgba(0,0,0,0.55)"; ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.lineWidth = 3 * dpr; arrow(ctx, p0[0], p0[1], p1[0], p1[1], 6 * dpr);
+        ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 1.3 * dpr; arrow(ctx, p0[0], p0[1], p1[0], p1[1], 5 * dpr);
+      }
+      // true shift
+      var tp = C(s1.dx, s1.dy);
+      ctx.lineWidth = 3.5 * dpr; ctx.strokeStyle = "#000"; ctx.beginPath(); ctx.arc(tp[0], tp[1], 7 * dpr, 0, 7); ctx.stroke();
+      ctx.lineWidth = 2 * dpr; ctx.strokeStyle = T_.truth; ctx.beginPath(); ctx.arc(tp[0], tp[1], 7 * dpr, 0, 7); ctx.stroke();
+      // this level's path
+      var info = byLevel[lv], cap;
+      if (info) {
+        var sp = C(info.start[0], info.start[1]), path = [sp].concat(info.pts.map(function (p) { return C(p[0], p[1]); }));
+        ctx.strokeStyle = "#000"; ctx.lineWidth = 4 * dpr; ctx.beginPath(); path.forEach(function (p, i) { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); ctx.stroke();
+        ctx.strokeStyle = T_.track; ctx.lineWidth = 2.2 * dpr; ctx.beginPath(); path.forEach(function (p, i) { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); ctx.stroke();
+        ctx.fillStyle = "#000"; ctx.fillRect(sp[0] - 5 * dpr, sp[1] - 5 * dpr, 10 * dpr, 10 * dpr);
+        ctx.fillStyle = T_.track; ctx.fillRect(sp[0] - 3.5 * dpr, sp[1] - 3.5 * dpr, 7 * dpr, 7 * dpr);
+        var end = path[path.length - 1]; dot(ctx, end, 4 * dpr, T_.track);
+        var iters = r.its[used - lv];
+        var endShift = info.pts.length ? info.pts[info.pts.length - 1] : info.start;
+        cap = "starts at (" + fmt(info.start[0], 1) + ", " + fmt(info.start[1], 1) + "), ends at (" + fmt(endShift[0], 2) + ", " + fmt(endShift[1], 2) + ") px · " + (iters == null ? "—" : iters) + " iterations";
+      } else {
+        ctx.fillStyle = T_.surface; ctx.globalAlpha = 0.6; ctx.fillRect(0, 0, W, dim.h); ctx.globalAlpha = 1;
+        ctx.font = "500 " + 12 * dpr + "px " + T_.mono; ctx.fillStyle = T_.ink; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("not used at " + used + " level" + (used === 1 ? "" : "s"), W / 2, dim.h / 2);
+        cap = "true shift here: " + fmt(Math.hypot(s1.dx, s1.dy) * s, 2) + " px";
+      }
+      $("lsc" + lv).textContent = cap;
+      // cross-section along the motion
+      var dl = Math.hypot(s1.dx, s1.dy), ux = dl > 0.05 ? s1.dx / dl : 1, uy = dl > 0.05 ? s1.dy / dl : 0, prof = [], pm = 0;
+      for (var tt = -RANGE; tt <= RANGE + 1e-9; tt += 0.25) {
+        var pv = ssdAt(B, t, x0, y0, tt * ux * s, tt * uy * s); prof.push([tt, pv]); if (pv > pm) pm = pv;
+      }
+      profiles.push({ lv: lv, pts: prof.map(function (p) { return [p[0], p[1] / (pm || 1)]; }) });
+    }
+    drawProfile(profiles, T_);
+  }
+
+  function drawProfile(profiles, T_) {
+    var c = $("prof"), dim = fit(c), ctx = c.getContext("2d"), w = dim.w, h = dim.h, dpr = dim.dpr;
+    ctx.fillStyle = T_.surface; ctx.fillRect(0, 0, w, h);
+    var ml = 46 * dpr, mr = 14 * dpr, mt = 12 * dpr, mb = 36 * dpr, pw = w - ml - mr, ph = h - mt - mb;
+    function X(t) { return ml + (t + RANGE) / (2 * RANGE) * pw; }
+    function Y(v) { return mt + ph - v * ph; }
+    ctx.font = "400 " + 11 * dpr + "px " + T_.mono; ctx.fillStyle = T_.muted;
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    [0, 0.5, 1].forEach(function (f) {
+      ctx.strokeStyle = T_.line; ctx.lineWidth = 1 * dpr; ctx.beginPath(); ctx.moveTo(ml, Y(f)); ctx.lineTo(ml + pw, Y(f)); ctx.stroke();
+      ctx.fillText(f.toFixed(1), ml - 6 * dpr, Y(f));
+    });
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    [-12, -8, -4, 0, 4, 8, 12].forEach(function (t) { ctx.fillText((t > 0 ? "+" : "") + t, X(t), mt + ph + 6 * dpr); });
+    ctx.fillText("shift along the direction of motion (full-size px)", ml + pw / 2, mt + ph + 20 * dpr);
+    var dl = Math.hypot(s1.dx, s1.dy);
+    [[0, T_.track], [dl, T_.truth]].forEach(function (m) {
+      ctx.strokeStyle = m[1]; ctx.lineWidth = 1.5 * dpr; ctx.setLineDash([4 * dpr, 4 * dpr]);
+      ctx.beginPath(); ctx.moveTo(X(m[0]), mt); ctx.lineTo(X(m[0]), mt + ph); ctx.stroke(); ctx.setLineDash([]);
+    });
+    var cols = [T_.ink, T_.err, T_.truth, T_.good];
+    profiles.forEach(function (p) {
+      ctx.strokeStyle = cols[p.lv]; ctx.lineWidth = (p.lv === 0 ? 2.2 : 1.8) * dpr; ctx.beginPath();
+      p.pts.forEach(function (q, i) { if (i) ctx.lineTo(X(q[0]), Y(q[1])); else ctx.moveTo(X(q[0]), Y(q[1])); });
+      ctx.stroke();
+    });
+    ctx.save(); ctx.translate(12 * dpr, mt + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("difference (scaled)", 0, 0); ctx.restore();
+  }
+
+  function bindPyramidPresets() {
+    function setSlider(id, v) { var el = $(id); el.value = v; el.dispatchEvent(new Event("input")); }
+    function setTex(kind) { var el = $(kind === "stripes" ? "t1-stripes" : "t1-speckle"); el.checked = true; el.dispatchEvent(new Event("change")); }
+    $("pz-small").addEventListener("click", function () { setTex("speckle"); setSlider("dx", 2.3); setSlider("dy", -1.2); setSlider("lv1", 3); });
+    $("pz-big0").addEventListener("click", function () { setTex("speckle"); setSlider("dx", 5.4); setSlider("dy", -2.6); setSlider("lv1", 0); });
+    $("pz-big3").addEventListener("click", function () { setTex("speckle"); setSlider("dx", 5.4); setSlider("dy", -2.6); setSlider("lv1", 3); });
+    $("pz-stripes").addEventListener("click", function () { setTex("stripes"); setSlider("dx", 2.3); setSlider("dy", -1.2); setSlider("lv1", 3); });
+  }
+
+  function draw1(r) {
+    var T_ = tokens();
+    [["cA", s1cache.imgA, false], ["cB", s1cache.imgB, true]].forEach(function (spec) {
+      var c = $(spec[0]), dim = fit(c), ctx = c.getContext("2d"), k = dim.w / CROP, dpr = dim.dpr;
+      ctx.imageSmoothingEnabled = false; ctx.drawImage(spec[1], 0, 0, dim.w, dim.h);
+      function P(x, y) { return [(x - C0 + 0.5) * k, (y - C0 + 0.5) * k]; }
+      if (!spec[2]) {
+        if (s1.score && s1cache.scoreMap) {
+          var sm = s1cache.scoreMap, oc = document.createElement("canvas"); oc.width = CROP; oc.height = CROP;
+          var octx = oc.getContext("2d"), im = octx.createImageData(CROP, CROP);
+          for (var q = 0; q < CROP * CROP; q++) {
+            var t = Math.pow(sm.d[q] / (sm.max || 1), 0.6);
+            im.data[q * 4] = 255; im.data[q * 4 + 1] = 120 + 100 * (1 - t); im.data[q * 4 + 2] = 0; im.data[q * 4 + 3] = Math.round(170 * t);
+          }
+          octx.putImageData(im, 0, 0); ctx.imageSmoothingEnabled = true; ctx.drawImage(oc, 0, 0, dim.w, dim.h);
+        }
+        var p = P(s1.px, s1.py);
+        ctx.strokeStyle = "#000"; ctx.lineWidth = 3 * dpr; ctx.strokeRect(p[0] - (HALF + 0.5) * k, p[1] - (HALF + 0.5) * k, (2 * HALF + 1) * k, (2 * HALF + 1) * k);
+        ctx.strokeStyle = T_.track; ctx.lineWidth = 1.6 * dpr; ctx.strokeRect(p[0] - (HALF + 0.5) * k, p[1] - (HALF + 0.5) * k, (2 * HALF + 1) * k, (2 * HALF + 1) * k);
+        dot(ctx, p, 4 * dpr, T_.track);
+      } else {
+        var tp = P(s1.px + s1.dx, s1.py + s1.dy);
+        ctx.lineWidth = 2.5 * dpr; ctx.strokeStyle = "#000"; ctx.beginPath(); ctx.arc(tp[0], tp[1], 8 * dpr, 0, 7); ctx.stroke();
+        ctx.lineWidth = 2 * dpr; ctx.strokeStyle = T_.truth; ctx.beginPath(); ctx.arc(tp[0], tp[1], 8 * dpr, 0, 7); ctx.stroke();
+        var start = P(s1.px, s1.py);
+        ctx.setLineDash([3 * dpr, 3 * dpr]); ctx.strokeStyle = T_.track; ctx.lineWidth = 1 * dpr;
+        ctx.strokeRect(start[0] - 2 * dpr, start[1] - 2 * dpr, 4 * dpr, 4 * dpr); ctx.setLineDash([]);
+        var pts = [start].concat(r.path.map(function (q) { return P(q.x, q.y); }));
+        ctx.strokeStyle = "#000"; ctx.lineWidth = 3.5 * dpr; ctx.beginPath(); pts.forEach(function (q, i) { if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }); ctx.stroke();
+        ctx.strokeStyle = T_.track; ctx.lineWidth = 2 * dpr; ctx.beginPath(); pts.forEach(function (q, i) { if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }); ctx.stroke();
+        r.path.forEach(function (q) { var pp = P(q.x, q.y); dot(ctx, pp, (1.5 + q.L * 0.6) * dpr, T_.track); });
+        if (r.ok) {
+          var e = P(r.x, r.y);
+          ctx.strokeStyle = "#000"; ctx.lineWidth = 3 * dpr; ctx.strokeRect(e[0] - (HALF + 0.5) * k, e[1] - (HALF + 0.5) * k, (2 * HALF + 1) * k, (2 * HALF + 1) * k);
+          ctx.strokeStyle = T_.track; ctx.lineWidth = 1.6 * dpr; ctx.strokeRect(e[0] - (HALF + 0.5) * k, e[1] - (HALF + 0.5) * k, (2 * HALF + 1) * k, (2 * HALF + 1) * k);
+          dot(ctx, e, 4.5 * dpr, T_.track);
+        }
+      }
+    });
+  }
+  function dot(ctx, p, r, col) {
+    ctx.beginPath(); ctx.arc(p[0], p[1], r + 1.2, 0, 7); ctx.fillStyle = "#000"; ctx.fill();
+    ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fillStyle = col; ctx.fill();
+  }
+
+  function bind1() {
+    var sl = { dx: ["dx", 1, " px"], dy: ["dy", 1, " px"], noise: ["nz1", 1, " grey"], levels: ["lv1", 0, ""] };
+    Object.keys(sl).forEach(function (key) {
+      var el = $(sl[key][0]), out = $("o-" + sl[key][0]);
+      var set = function () { s1[key] = parseFloat(el.value); out.textContent = fmt(s1[key], sl[key][1]) + sl[key][2]; };
+      set(); el.addEventListener("input", function () { set(); update1(); });
+    });
+    document.querySelectorAll('input[name="tex1"]').forEach(function (r) { r.addEventListener("change", function () { s1.kind = r.value; update1(); }); });
+    $("score1").addEventListener("change", function (e) { s1.score = e.target.checked; update1(); });
+    var cA = $("cA");
+    function pick(e) {
+      var r = cA.getBoundingClientRect();
+      var x = C0 + (e.clientX - r.left) / r.width * CROP, y = C0 + (e.clientY - r.top) / r.height * CROP;
+      s1.px = Math.min(C0 + CROP - 12, Math.max(C0 + 12, x)); s1.py = Math.min(C0 + CROP - 12, Math.max(C0 + 12, y));
+      update1();
+    }
+    var down_ = false;
+    cA.addEventListener("pointerdown", function (e) { down_ = true; cA.setPointerCapture(e.pointerId); pick(e); });
+    cA.addEventListener("pointermove", function (e) { if (down_) pick(e); });
+    cA.addEventListener("pointerup", function () { down_ = false; });
+    cA.addEventListener("keydown", function (e) {
+      var m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!m) return;
+      e.preventDefault(); s1.px = Math.min(C0 + CROP - 12, Math.max(C0 + 12, s1.px + m[0] * 2)); s1.py = Math.min(C0 + CROP - 12, Math.max(C0 + 12, s1.py + m[1] * 2)); update1();
+    });
+  }
+
+  /* ------------------------------------------------------------ instrument 2 */
+  var W2 = 230, H2 = 104, FR = 540, MOTION = 60, LEV2 = 2, FB = 0.5;
+  var s2 = { steps: 540, noise: 2, bias: 0, change: 0 };
+  var run = { id: 0, pts: [], t: 0, frame: null, N: 0, done: false, last: null };
+  var history = [], runCount = 0;
+
+  function initPoints() {
+    var pts = [];
+    [44, 60].forEach(function (y) { [48, 60, 72, 84, 96, 108].forEach(function (x) {
+      pts.push({ x: x + 0.5, y: y + 0.5, x0: x + 0.5, y0: y + 0.5, alive: true, hist: [[0, 0]], lostAt: null });
+    }); });
+    return pts;
+  }
+  function shrink(dx, dy, b) {
+    if (b <= 0) return [dx, dy];
+    var m = Math.hypot(dx, dy); if (m < 1e-12) return [0, 0];
+    var f = Math.max(0, 1 - b / m); return [dx * f, dy * f];
+  }
+  function frameAt(t, rng) {
+    return makeFrame(W2, H2, { kind: "speckle", sx: MOTION * t / FR, sy: 0, seedA: 5, seedB: 13,
+      blend: s2.change * t / FR, noise: s2.noise, rng: rng });
+  }
+  function nextFrame() { return new Promise(function (res) { requestAnimationFrame(function () { res(); }); }); }
+
+  async function runChain() {
+    var myId = ++run.id;
+    var N = s2.steps, stepF = FR / N, rng = mulberry32(2024);
+    run.pts = initPoints(); run.N = N; run.t = 0; run.done = false;
+    run.settings = { steps: N, noise: s2.noise, bias: s2.bias, change: s2.change };
+    var f0 = frameAt(0, rng); run.frame = f0;
+    var prev = pyramid(f0, LEV2);
+    var t0 = performance.now(), budget = 28;
+    $("prog").textContent = "running…";
+    for (var k = 1; k <= N; k++) {
+      var t = Math.round(k * stepF), cur = frameAt(t, rng), curP = pyramid(cur, LEV2);
+      var truthShift = MOTION * t / FR;
+      run.pts.forEach(function (p) {
+        if (!p.alive) return;
+        var f = lk(prev, curP, p.x, p.y, LEV2, false);
+        var d = shrink(f.x - p.x, f.y - p.y, s2.bias), nx = p.x + d[0], ny = p.y + d[1];
+        var ok = f.ok && nx > 12 && nx < W2 - 12 && ny > 12 && ny < H2 - 12;
+        if (ok) {
+          var bk = lk(curP, prev, nx, ny, LEV2, false);
+          var db = shrink(bk.x - nx, bk.y - ny, s2.bias);
+          ok = bk.ok && Math.hypot(nx + db[0] - p.x, ny + db[1] - p.y) < FB;
+        }
+        if (!ok) { p.alive = false; p.lostAt = [t, p.hist[p.hist.length - 1][1]]; return; }
+        p.x = nx; p.y = ny; p.hist.push([t, p.x - (p.x0 + truthShift)]);
+      });
+      prev = curP; run.frame = cur; run.t = t;
+      if (performance.now() - t0 > budget || k === N) {
+        draw2();
+        $("prog").textContent = "step " + k + " of " + N + " (" + fmt(t / 30, 1) + " s)";
+        await nextFrame(); t0 = performance.now();
+        if (myId !== run.id) return;
+      }
+    }
+    run.done = true;
+    finish();
+  }
+
+  function stats() {
+    var alive = run.pts.filter(function (p) { return p.alive; });
+    var errs = alive.map(function (p) { return p.hist[p.hist.length - 1][1]; });
+    var mean = errs.length ? errs.reduce(function (a, b) { return a + b; }, 0) / errs.length : NaN;
+    var sd = errs.length > 1 ? Math.sqrt(errs.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0) / (errs.length - 1)) : NaN;
+    return { mean: mean, sd: sd, lost: run.pts.length - alive.length, n: run.pts.length };
+  }
+  function finish() {
+    var s = stats(), st = run.settings;
+    $("k-step").textContent = fmt(FR / st.steps / 30, st.steps > 60 ? 3 : 2) + " s · " + fmt(MOTION / st.steps, st.steps > 60 ? 2 : 1) + " px";
+    $("k-mean").textContent = isFinite(s.mean) ? (s.mean >= 0 ? "+" : "") + fmt(s.mean, 3) + " px" : "—";
+    $("k-sd").textContent = isFinite(s.sd) ? fmt(s.sd, 3) + " px" : "—";
+    $("k-lost").textContent = s.lost + " of " + s.n;
+    $("prog").textContent = "done: " + st.steps + " steps";
+    runCount++;
+    history.unshift({ n: runCount, st: st, s: s });
+    history = history.slice(0, 8);
+    var tb = $("hist"); tb.innerHTML = "";
+    history.forEach(function (h) {
+      var tr = document.createElement("tr");
+      var cells = ["#" + h.n, h.st.steps, fmt(h.st.noise, 1), fmt(h.st.bias, 4) + " px", Math.round(h.st.change * 100) + " %",
+        isFinite(h.s.mean) ? (h.s.mean >= 0 ? "+" : "") + fmt(h.s.mean, 3) + " px" : "—",
+        isFinite(h.s.mean) ? fmt(100 * h.s.mean / MOTION, 2) + " %" : "—",
+        isFinite(h.s.sd) ? fmt(h.s.sd, 3) + " px" : "—", h.s.lost + " / " + h.s.n];
+      cells.forEach(function (c) { var td = document.createElement("td"); td.textContent = c; tr.appendChild(td); });
+      tb.appendChild(tr);
+    });
+  }
+
+  function draw2() {
+    var T_ = tokens();
+    /* plot */
+    var c = $("plot"), dim = fit(c), ctx = c.getContext("2d"), w = dim.w, h = dim.h, dpr = dim.dpr;
+    ctx.fillStyle = T_.surface; ctx.fillRect(0, 0, w, h);
+    var ml = 56 * dpr, mr = 14 * dpr, mt = 14 * dpr, mb = 38 * dpr, pw = w - ml - mr, ph = h - mt - mb;
+    var mx = 0.05;
+    run.pts.forEach(function (p) { p.hist.forEach(function (q) { mx = Math.max(mx, Math.abs(q[1])); }); });
+    var steps = [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50], ymax = steps.find(function (s) { return s >= mx * 1.1; }) || mx * 1.1;
+    function X(t) { return ml + t / FR * pw; }
+    function Y(e) { return mt + ph / 2 - e / ymax * ph / 2; }
+    ctx.font = "400 " + 11 * dpr + "px " + T_.mono; ctx.textBaseline = "middle"; ctx.textAlign = "right";
+    [-1, -0.5, 0, 0.5, 1].forEach(function (f) {
+      var yy = Y(f * ymax); ctx.strokeStyle = f === 0 ? T_.muted : T_.line; ctx.lineWidth = f === 0 ? 1.2 * dpr : 1 * dpr;
+      ctx.beginPath(); ctx.moveTo(ml, yy); ctx.lineTo(ml + pw, yy); ctx.stroke();
+      ctx.fillStyle = T_.muted; ctx.fillText((f > 0 ? "+" : "") + fmt(f * ymax, ymax < 0.2 ? 3 : ymax < 2 ? 2 : 1), ml - 6 * dpr, yy);
+    });
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    [0, 3, 6, 9, 12, 15, 18].forEach(function (s) { ctx.fillText(s + " s", X(s * 30), mt + ph + 6 * dpr); });
+    ctx.fillText("time", ml + pw / 2, mt + ph + 21 * dpr);
+    ctx.save(); ctx.translate(13 * dpr, mt + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textBaseline = "middle";
+    ctx.fillText("error along motion (px)", 0, 0); ctx.restore();
+    ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillStyle = T_.muted;
+    ctx.fillText("ahead of the truth", ml + 6 * dpr, mt + 2 * dpr);
+    ctx.textBaseline = "bottom"; ctx.fillText("lagging behind", ml + 6 * dpr, mt + ph - 2 * dpr);
+    ctx.globalAlpha = 0.55; ctx.strokeStyle = T_.muted; ctx.lineWidth = 1.2 * dpr;
+    run.pts.forEach(function (p) {
+      ctx.beginPath(); p.hist.forEach(function (q, i) { if (i) ctx.lineTo(X(q[0]), Y(q[1])); else ctx.moveTo(X(q[0]), Y(q[1])); }); ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+    // mean of alive-at-each-time
+    var times = {}; run.pts.forEach(function (p) { p.hist.forEach(function (q) { (times[q[0]] = times[q[0]] || []).push(q[1]); }); });
+    var ts = Object.keys(times).map(Number).sort(function (a, b) { return a - b; });
+    ctx.strokeStyle = T_.err; ctx.lineWidth = 2.6 * dpr; ctx.beginPath();
+    ts.forEach(function (t, i) { var arr = times[t], m = arr.reduce(function (a, b) { return a + b; }, 0) / arr.length; if (i) ctx.lineTo(X(t), Y(m)); else ctx.moveTo(X(t), Y(m)); });
+    ctx.stroke();
+    run.pts.forEach(function (p) {
+      if (!p.lostAt) return; var q = [X(p.lostAt[0]), Y(p.lostAt[1])], d = 5 * dpr;
+      ctx.strokeStyle = T_.warn; ctx.lineWidth = 2 * dpr; ctx.beginPath();
+      ctx.moveTo(q[0] - d, q[1] - d); ctx.lineTo(q[0] + d, q[1] + d); ctx.moveTo(q[0] - d, q[1] + d); ctx.lineTo(q[0] + d, q[1] - d); ctx.stroke();
+    });
+
+    /* frame */
+    if (!run.frame) return;
+    var fc = $("frame"), fd = fit(fc), fctx = fc.getContext("2d"), k = fd.w / W2, r = fd.dpr;
+    fctx.imageSmoothingEnabled = false; fctx.drawImage(greyCanvas(run.frame, 0, 0, W2, H2), 0, 0, fd.w, fd.h);
+    var shift = MOTION * run.t / FR;
+    run.pts.forEach(function (p) {
+      var tx = (p.x0 + shift) * k, ty = p.y0 * k;
+      fctx.lineWidth = 2.5 * r; fctx.strokeStyle = "#000"; fctx.beginPath(); fctx.arc(tx, ty, 5 * r, 0, 7); fctx.stroke();
+      fctx.lineWidth = 1.6 * r; fctx.strokeStyle = T_.truth; fctx.beginPath(); fctx.arc(tx, ty, 5 * r, 0, 7); fctx.stroke();
+      if (p.alive) dot(fctx, [p.x * k, p.y * k], 2.4 * r, T_.track);
+    });
+
+    /* zoom on point 1 */
+    var p0 = run.pts[0], zc = $("zoom"), zd = fit(zc), zctx = zc.getContext("2d"), Z = 25;
+    var cx = p0.x0 + shift, cy = p0.y0, x0 = Math.round(cx) - 12, y0 = Math.round(cy) - 12;
+    x0 = Math.max(0, Math.min(W2 - Z, x0)); y0 = Math.max(0, Math.min(H2 - Z, y0));
+    zctx.imageSmoothingEnabled = false; zctx.drawImage(greyCanvas(run.frame, x0, y0, Z, Z), 0, 0, zd.w, zd.h);
+    var zk = zd.w / Z, zr = zd.dpr;
+    var tz = [(cx - x0) * zk, (cy - y0) * zk];
+    zctx.strokeStyle = "#000"; zctx.lineWidth = 4 * zr; cross(zctx, tz, 14 * zr);
+    zctx.strokeStyle = T_.truth; zctx.lineWidth = 2 * zr; cross(zctx, tz, 14 * zr);
+    if (p0.alive) dot(zctx, [(p0.x - x0) * zk, (p0.y - y0) * zk], 5 * zr, T_.track);
+  }
+  function cross(ctx, p, s) {
+    ctx.beginPath(); ctx.moveTo(p[0] - s, p[1]); ctx.lineTo(p[0] - s * 0.3, p[1]); ctx.moveTo(p[0] + s * 0.3, p[1]); ctx.lineTo(p[0] + s, p[1]);
+    ctx.moveTo(p[0], p[1] - s); ctx.lineTo(p[0], p[1] - s * 0.3); ctx.moveTo(p[0], p[1] + s * 0.3); ctx.lineTo(p[0], p[1] + s); ctx.stroke();
+  }
+
+  function bind2() {
+    var sl = { noise: ["nz2", 1, " grey"], bias: ["bias", 4, " px"], change: ["chg", 0, " %"] };
+    Object.keys(sl).forEach(function (key) {
+      var el = $(sl[key][0]), out = $("o-" + sl[key][0]);
+      var set = function () { s2[key] = parseFloat(el.value); out.textContent = key === "change" ? Math.round(s2[key] * 100) + " %" : fmt(s2[key], sl[key][1]) + sl[key][2]; };
+      el._set = set; set(); el.addEventListener("input", set);
+    });
+    document.querySelectorAll('input[name="steps"]').forEach(function (r) { r.addEventListener("change", function () { s2.steps = parseInt(r.value, 10); runChain(); }); });
+    $("run").addEventListener("click", runChain);
+    $("preset-ours").addEventListener("click", function () { $("bias").value = 0.0065; $("bias")._set(); runChain(); });
+    $("preset-clean").addEventListener("click", function () { $("bias").value = 0; $("bias")._set(); $("chg").value = 0; $("chg")._set(); $("nz2").value = 2; $("nz2")._set(); runChain(); });
+  }
+
+  /* ------------------------------------------------------------ boot */
+  function redrawAll() { if (s1cache.imgA) update1(); draw2(); }
+  bind1(); bind2(); bindPyramidPresets(); update1(); draw2();
+  if (window.ResizeObserver) new ResizeObserver(function () { redrawAll(); }).observe(document.body);
+  try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redrawAll); } catch (e) {}
+  new MutationObserver(redrawAll).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(redrawAll);
+  runChain();
+})();
+</script>

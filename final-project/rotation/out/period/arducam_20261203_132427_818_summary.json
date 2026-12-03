@@ -1,0 +1,21 @@
+[
+ {
+  "video": "arducam_20261203_132427_818.mp4",
+  "fps": 30.00003000003,
+  "n_frames": 18001,
+  "duration_s": 599.9993999999999,
+  "period_s": null,
+  "period_ncc": null,
+  "candidate_peaks": [
+   {
+    "t_s": 464.7664949324523,
+    "ncc": 0.2825987891122491,
+    "prominence": 0.2806051173269019
+   }
+  ],
+  "score_at_1s": 0.29135730242213714,
+  "score_at_end": 0.0017554225144175415,
+  "score_max_after_3s": 0.2860175359286072,
+  "period_lower_bound_s": 599.9993999999999
+ }
+]

@@ -1,0 +1,627 @@
+{
+ "gap_s": 2.0,
+ "n": 11,
+ "span_s": 20.0,
+ "methods": [
+  "klt_steps",
+  "dis",
+  "direct"
+ ],
+ "episodes": [
+  {
+   "video": "arducam_20261130_150843_814.mp4",
+   "start_s": 20,
+   "ok": true,
+   "dir": "arducam_20261130_150843_814_s20_g2",
+   "methods": {
+    "klt_steps": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 0.93,
+     "ncc": 0.7200094346702098,
+     "ncc_zero_motion": -0.00936373587823861,
+     "omega_deg_s": 0.7212121599410276,
+     "median_res_px": 1.0277367369795496,
+     "ms_per_frame": 11.874820018419996,
+     "t": 19.99998
+    },
+    "dis": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 0.95,
+     "ncc": 0.7181221664448579,
+     "ncc_zero_motion": 0.015043997521376392,
+     "omega_deg_s": 0.7194301898477751,
+     "median_res_px": 0.8168715000817355,
+     "ms_per_frame": 91.78789000725374,
+     "t": 19.99998
+    },
+    "direct": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 1.0,
+     "ncc": -0.010520482036905985,
+     "ncc_zero_motion": 0.015043997521376392,
+     "omega_deg_s": 0.10548153619319489,
+     "median_res_px": 0.0,
+     "ms_per_frame": 3251.981229992816,
+     "t": 19.99998
+    }
+   }
+  },
+  {
+   "video": "arducam_20261130_150843_814.mp4",
+   "start_s": 55,
+   "ok": true,
+   "dir": "arducam_20261130_150843_814_s55_g2",
+   "methods": {
+    "klt_steps": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 0.58,
+     "ncc": 0.7297932037462791,
+     "ncc_zero_motion": -0.008573414370960866,
+     "omega_deg_s": 0.761471424140543,
+     "median_res_px": 1.719379804986331,
+     "ms_per_frame": 14.322039997205138,
+     "t": 19.999979999999994
+    },
+    "dis": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 0.55,
+     "ncc": 0.7101375619570415,
+     "ncc_zero_motion": -0.01057698847570767,
+     "omega_deg_s": 0.7662341517798567,
+     "median_res_px": 1.799561321427343,
+     "ms_per_frame": 93.22021999396384,
+     "t": 19.999979999999994
+    },
+    "direct": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 1.0,
+     "ncc": 0.01673905723495409,
+     "ncc_zero_motion": -0.01057698847570767,
+     "omega_deg_s": 0.27351044623338366,
+     "median_res_px": 1.4992958037413629e-05,
+     "ms_per_frame": 4422.978880000301,
+     "t": 19.999979999999994
+    }
+   }
+  },
+  {
+   "video": "arducam_20261130_150843_814.mp4",
+   "start_s": 90,
+   "ok": true,
+   "dir": "arducam_20261130_150843_814_s90_g2",
+   "methods": {
+    "klt_steps": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 0.8133333333333334,
+     "ncc": 0.7203268376986186,
+     "ncc_zero_motion": -0.0064332276248993975,
+     "omega_deg_s": 0.8007864136117817,
+     "median_res_px": 1.2393400193343738,
+     "ms_per_frame": 17.079390003345907,
+     "t": 19.999979999999994
+    },
+    "dis": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 0.85,
+     "ncc": 0.6982530727485816,
+     "ncc_zero_motion": 0.00693868432737266,
+     "omega_deg_s": 0.8030024932416849,
+     "median_res_px": 1.1872061341128102,
+     "ms_per_frame": 164.79334000032395,
+     "t": 19.999979999999994
+    },
+    "direct": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 1.0,
+     "ncc": -0.00893963771086419,
+     "ncc_zero_motion": 0.00693868432737266,
+     "omega_deg_s": 0.5007399403684352,
+     "median_res_px": 0.0,
+     "ms_per_frame": 6176.959299994633,
+     "t": 19.999979999999994
+    }
+   }
+  },
+  {
+   "video": "arducam_20261130_150843_814.mp4",
+   "start_s": 125,
+   "ok": true,
+   "dir": "arducam_20261130_150843_814_s125_g2",
+   "methods": {
+    "klt_steps": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 0.8533333333333334,
+     "ncc": 0.6855139110982418,
+     "ncc_zero_motion": 0.004641821239298831,
+     "omega_deg_s": 0.8412996154912004,
+     "median_res_px": 1.1059844647847965,
+     "ms_per_frame": 17.141850001644343,
+     "t": 19.999980000000008
+    },
+    "dis": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 0.8233333333333334,
+     "ncc": 0.6906559961661697,
+     "ncc_zero_motion": 0.010185380354717685,
+     "omega_deg_s": 0.8424226125311369,
+     "median_res_px": 1.1816657961549628,
+     "ms_per_frame": 169.63070000056177,
+     "t": 19.999980000000008
+    },
+    "direct": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 1.0,
+     "ncc": 0.007299251378669093,
+     "ncc_zero_motion": 0.010185380354717685,
+     "omega_deg_s": 0.2566929036348602,
+     "median_res_px": 1.4020142932407885e-05,
+     "ms_per_frame": 5968.509520002408,
+     "t": 19.999980000000008
+    }
+   }
+  },
+  {
+   "video": "arducam_20261130_150843_814.mp4",
+   "start_s": 160,
+   "ok": true,
+   "dir": "arducam_20261130_150843_814_s160_g2",
+   "methods": {
+    "klt_steps": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 0.9933333333333333,
+     "ncc": 0.7641802909970283,
+     "ncc_zero_motion": 0.02064091298894103,
+     "omega_deg_s": 0.6783771801423538,
+     "median_res_px": 0.7583704965970949,
+     "ms_per_frame": 19.027580006513745,
+     "t": 19.999979999999994
+    },
+    "dis": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 0.9966666666666667,
+     "ncc": 0.7433394845823447,
+     "ncc_zero_motion": 0.006244952364359051,
+     "omega_deg_s": 0.6780919098512409,
+     "median_res_px": 0.7050917412006386,
+     "ms_per_frame": 170.45979000395164,
+     "t": 19.999979999999994
+    },
+    "direct": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 1.0,
+     "ncc": 0.004364124429412186,
+     "ncc_zero_motion": 0.006244952364359051,
+     "omega_deg_s": 0.35812111200107805,
+     "median_res_px": 8.173889727613717e-06,
+     "ms_per_frame": 6003.778720006812,
+     "t": 19.999979999999994
+    }
+   }
+  },
+  {
+   "video": "arducam_20261130_152127_422.mp4",
+   "start_s": 20,
+   "ok": true,
+   "dir": "arducam_20261130_152127_422_s20_g2",
+   "methods": {
+    "klt_steps": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 0.9866666666666667,
+     "ncc": 0.7292889120181402,
+     "ncc_zero_motion": -0.0008876788136937345,
+     "omega_deg_s": 0.7039187295838855,
+     "median_res_px": 0.697007245034019,
+     "ms_per_frame": 18.93583999481052,
+     "t": 19.99998
+    },
+    "dis": {
+     "alive": 226,
+     "total": 226,
+     "inlier_ratio": 1.0,
+     "ncc": 0.6818171264850987,
+     "ncc_zero_motion": -0.0005485275173065277,
+     "omega_deg_s": 0.7040135966469842,
+     "median_res_px": 0.7129537688454597,
+     "ms_per_frame": 169.16308999061584,
+     "t": 19.99998
+    },
+    "direct": {
+     "alive": 226,
+     "total": 226,
+     "inlier_ratio": 1.0,
+     "ncc": 0.6261895492145445,
+     "ncc_zero_motion": -0.0005485275173065277,
+     "omega_deg_s": 0.7044493162696847,
+     "median_res_px": 7.970244879566323e-06,
+     "ms_per_frame": 1316.9460500008427,
+     "t": 19.99998
+    }
+   }
+  },
+  {
+   "video": "arducam_20261130_152127_422.mp4",
+   "start_s": 55,
+   "ok": true,
+   "dir": "arducam_20261130_152127_422_s55_g2",
+   "methods": {
+    "klt_steps": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 0.9966666666666667,
+     "ncc": 0.7364109241465727,
+     "ncc_zero_motion": 0.002308925774608118,
+     "omega_deg_s": 0.6485647688025193,
+     "median_res_px": 0.7142138660372981,
+     "ms_per_frame": 18.23119000182487,
+     "t": 19.999979999999994
+    },
+    "dis": {
+     "alive": 227,
+     "total": 227,
+     "inlier_ratio": 1.0,
+     "ncc": 0.7111950250186584,
+     "ncc_zero_motion": -0.002692968237658938,
+     "omega_deg_s": 0.6481772676653516,
+     "median_res_px": 0.6887275896665126,
+     "ms_per_frame": 165.88435000157915,
+     "t": 19.999979999999994
+    },
+    "direct": {
+     "alive": 227,
+     "total": 227,
+     "inlier_ratio": 1.0,
+     "ncc": 0.6628553369103024,
+     "ncc_zero_motion": -0.002692968237658938,
+     "omega_deg_s": 0.6487442972759376,
+     "median_res_px": 0.0,
+     "ms_per_frame": 1174.2702599905897,
+     "t": 19.999979999999994
+    }
+   }
+  },
+  {
+   "video": "arducam_20261130_152127_422.mp4",
+   "start_s": 90,
+   "ok": true,
+   "dir": "arducam_20261130_152127_422_s90_g2",
+   "methods": {
+    "klt_steps": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 1.0,
+     "ncc": 0.7603032951553662,
+     "ncc_zero_motion": 0.008663606976309286,
+     "omega_deg_s": 0.5971124408849023,
+     "median_res_px": 0.643228508456964,
+     "ms_per_frame": 19.09635000047274,
+     "t": 19.999979999999994
+    },
+    "dis": {
+     "alive": 227,
+     "total": 227,
+     "inlier_ratio": 1.0,
+     "ncc": 0.7473060623927263,
+     "ncc_zero_motion": 0.013724943722951091,
+     "omega_deg_s": 0.597141800432892,
+     "median_res_px": 0.576922460230381,
+     "ms_per_frame": 170.88196000549942,
+     "t": 19.999979999999994
+    },
+    "direct": {
+     "alive": 227,
+     "total": 227,
+     "inlier_ratio": 1.0,
+     "ncc": 0.7083402988931681,
+     "ncc_zero_motion": 0.013724943722951091,
+     "omega_deg_s": 0.59793330317576,
+     "median_res_px": 0.0,
+     "ms_per_frame": 1122.9431200074032,
+     "t": 19.999979999999994
+    }
+   }
+  },
+  {
+   "video": "arducam_20261130_152127_422.mp4",
+   "start_s": 125,
+   "ok": true,
+   "dir": "arducam_20261130_152127_422_s125_g2",
+   "methods": {
+    "klt_steps": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 0.9966666666666667,
+     "ncc": 0.7586375644803047,
+     "ncc_zero_motion": 0.013228386211145941,
+     "omega_deg_s": 0.5981732371117601,
+     "median_res_px": 0.5981317309337388,
+     "ms_per_frame": 18.480180006008595,
+     "t": 19.999980000000008
+    },
+    "dis": {
+     "alive": 228,
+     "total": 228,
+     "inlier_ratio": 1.0,
+     "ncc": 0.7319373143019906,
+     "ncc_zero_motion": 0.004101430332012936,
+     "omega_deg_s": 0.5996983010859371,
+     "median_res_px": 0.6106662520097201,
+     "ms_per_frame": 165.5568499932997,
+     "t": 19.999980000000008
+    },
+    "direct": {
+     "alive": 228,
+     "total": 228,
+     "inlier_ratio": 1.0,
+     "ncc": 0.6866774851488963,
+     "ncc_zero_motion": 0.004101430332012936,
+     "omega_deg_s": 0.5982510821747647,
+     "median_res_px": 5.632033152748691e-06,
+     "ms_per_frame": 1371.471389994258,
+     "t": 19.999980000000008
+    }
+   }
+  },
+  {
+   "video": "arducam_20261130_152127_422.mp4",
+   "start_s": 160,
+   "ok": true,
+   "dir": "arducam_20261130_152127_422_s160_g2",
+   "methods": {
+    "klt_steps": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 0.9966666666666667,
+     "ncc": 0.7579112419486046,
+     "ncc_zero_motion": 0.012185227938656075,
+     "omega_deg_s": 0.6767048124807783,
+     "median_res_px": 0.7067186694820977,
+     "ms_per_frame": 18.124010000610724,
+     "t": 19.999979999999994
+    },
+    "dis": {
+     "alive": 227,
+     "total": 227,
+     "inlier_ratio": 1.0,
+     "ncc": 0.7119979212462639,
+     "ncc_zero_motion": 0.014464624367637912,
+     "omega_deg_s": 0.6765271315976483,
+     "median_res_px": 0.7030106714791668,
+     "ms_per_frame": 169.31401998735964,
+     "t": 19.999979999999994
+    },
+    "direct": {
+     "alive": 227,
+     "total": 227,
+     "inlier_ratio": 1.0,
+     "ncc": 0.6625939457952188,
+     "ncc_zero_motion": 0.014464624367637912,
+     "omega_deg_s": 0.6773876783686389,
+     "median_res_px": 0.0,
+     "ms_per_frame": 1217.0928400068078,
+     "t": 19.999979999999994
+    }
+   }
+  },
+  {
+   "video": "arducam_20261130_153313_389.mp4",
+   "start_s": 2,
+   "ok": true,
+   "dir": "arducam_20261130_153313_389_s2_g2",
+   "methods": {
+    "klt_steps": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 0.9933333333333333,
+     "ncc": 0.49905699032048384,
+     "ncc_zero_motion": 0.01658752935725109,
+     "omega_deg_s": 0.8803932966250999,
+     "median_res_px": 0.7348835526804968,
+     "ms_per_frame": 14.065289992140606,
+     "t": 19.999979999999997
+    },
+    "dis": {
+     "alive": 177,
+     "total": 177,
+     "inlier_ratio": 1.0,
+     "ncc": 0.45266101791360286,
+     "ncc_zero_motion": 0.01908328321488075,
+     "omega_deg_s": 0.8832165007106001,
+     "median_res_px": 0.6349480127162012,
+     "ms_per_frame": 96.54667999711819,
+     "t": 19.999979999999997
+    },
+    "direct": {
+     "alive": 177,
+     "total": 177,
+     "inlier_ratio": 1.0,
+     "ncc": 0.4310115900332645,
+     "ncc_zero_motion": 0.01908328321488075,
+     "omega_deg_s": 0.8809560233627198,
+     "median_res_px": 0.0,
+     "ms_per_frame": 541.3678999990225,
+     "t": 19.999979999999997
+    }
+   }
+  },
+  {
+   "video": "arducam_20261130_153313_389.mp4",
+   "start_s": 27,
+   "ok": true,
+   "dir": "arducam_20261130_153313_389_s27_g2",
+   "methods": {
+    "klt_steps": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 1.0,
+     "ncc": 0.5395097968975703,
+     "ncc_zero_motion": 0.016704262416654576,
+     "omega_deg_s": 0.7892069649700652,
+     "median_res_px": 0.6441728420229361,
+     "ms_per_frame": 5.983500008005649,
+     "t": 19.99998
+    },
+    "dis": {
+     "alive": 178,
+     "total": 178,
+     "inlier_ratio": 1.0,
+     "ncc": 0.48369612695460906,
+     "ncc_zero_motion": 0.011958987070674278,
+     "omega_deg_s": 0.7889661201209134,
+     "median_res_px": 0.5448842131552721,
+     "ms_per_frame": 48.8761400047224,
+     "t": 19.99998
+    },
+    "direct": {
+     "alive": 178,
+     "total": 178,
+     "inlier_ratio": 1.0,
+     "ncc": 0.4662979692220688,
+     "ncc_zero_motion": 0.011958987070674278,
+     "omega_deg_s": 0.7884816661832162,
+     "median_res_px": 0.0,
+     "ms_per_frame": 328.59715000377037,
+     "t": 19.99998
+    }
+   }
+  },
+  {
+   "video": "arducam_20261130_153313_389.mp4",
+   "start_s": 52,
+   "ok": true,
+   "dir": "arducam_20261130_153313_389_s52_g2",
+   "methods": {
+    "klt_steps": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 1.0,
+     "ncc": 0.5974283984303475,
+     "ncc_zero_motion": 0.027644650182531524,
+     "omega_deg_s": 0.7026588062634272,
+     "median_res_px": 0.6161498865370131,
+     "ms_per_frame": 10.11836999678053,
+     "t": 19.99998
+    },
+    "dis": {
+     "alive": 178,
+     "total": 178,
+     "inlier_ratio": 1.0,
+     "ncc": 0.5440708361566067,
+     "ncc_zero_motion": 0.02532227956781457,
+     "omega_deg_s": 0.7032126363907479,
+     "median_res_px": 0.5145900824945099,
+     "ms_per_frame": 50.13602999970317,
+     "t": 19.99998
+    },
+    "direct": {
+     "alive": 178,
+     "total": 178,
+     "inlier_ratio": 1.0,
+     "ncc": 0.5276972473379267,
+     "ncc_zero_motion": 0.02532227956781457,
+     "omega_deg_s": 0.7018252994169741,
+     "median_res_px": 0.0,
+     "ms_per_frame": 308.20798000204377,
+     "t": 19.99998
+    }
+   }
+  },
+  {
+   "video": "arducam_20261130_153313_389.mp4",
+   "start_s": 77,
+   "ok": true,
+   "dir": "arducam_20261130_153313_389_s77_g2",
+   "methods": {
+    "klt_steps": {
+     "alive": 299,
+     "total": 300,
+     "inlier_ratio": 1.0,
+     "ncc": 0.5814095906988036,
+     "ncc_zero_motion": 0.017741781635284674,
+     "omega_deg_s": 0.6975180507797835,
+     "median_res_px": 0.6526153673950458,
+     "ms_per_frame": 11.667840008158237,
+     "t": 19.999979999999994
+    },
+    "dis": {
+     "alive": 179,
+     "total": 179,
+     "inlier_ratio": 1.0,
+     "ncc": 0.5120682747066854,
+     "ncc_zero_motion": 0.01584042534393105,
+     "omega_deg_s": 0.69715916268423,
+     "median_res_px": 0.5083016187569659,
+     "ms_per_frame": 93.04100999142975,
+     "t": 19.999979999999994
+    },
+    "direct": {
+     "alive": 179,
+     "total": 179,
+     "inlier_ratio": 1.0,
+     "ncc": 0.5057365574025908,
+     "ncc_zero_motion": 0.01584042534393105,
+     "omega_deg_s": 0.697088623505077,
+     "median_res_px": 0.0,
+     "ms_per_frame": 496.3930200028699,
+     "t": 19.999979999999994
+    }
+   }
+  },
+  {
+   "video": "arducam_20261130_153313_389.mp4",
+   "start_s": 102,
+   "ok": true,
+   "dir": "arducam_20261130_153313_389_s102_g2",
+   "methods": {
+    "klt_steps": {
+     "alive": 300,
+     "total": 300,
+     "inlier_ratio": 1.0,
+     "ncc": 0.5791688907643159,
+     "ncc_zero_motion": 0.03417499328335301,
+     "omega_deg_s": 0.710481534520719,
+     "median_res_px": 0.5886629354132555,
+     "ms_per_frame": 7.410129992058501,
+     "t": 19.999979999999994
+    },
+    "dis": {
+     "alive": 178,
+     "total": 178,
+     "inlier_ratio": 1.0,
+     "ncc": 0.527189495272181,
+     "ncc_zero_motion": 0.03400811088778957,
+     "omega_deg_s": 0.7107834984631822,
+     "median_res_px": 0.4864039051384751,
+     "ms_per_frame": 94.7409400017932,
+     "t": 19.999979999999994
+    },
+    "direct": {
+     "alive": 178,
+     "total": 178,
+     "inlier_ratio": 1.0,
+     "ncc": 0.510413104785983,
+     "ncc_zero_motion": 0.03400811088778957,
+     "omega_deg_s": 0.7091465121154782,
+     "median_res_px": 9.971533310167798e-06,
+     "ms_per_frame": 545.7719300000463,
+     "t": 19.999979999999994
+    }
+   }
+  }
+ ]
+}

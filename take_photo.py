@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Take photos with the Arducam OV9782 and save them to photos/.
+"""Capture from the Arducam OV9782.
 
-The camera stays open for the whole run, so the pause between shots can be
-short. Each photo is written automatically as a JPEG.
+Photos are saved to photos/. The camera stays open for the whole run, so the
+pause between shots can be short. Video is saved to videos/ as an MP4.
 
 Examples:
     python take_photo.py
     python take_photo.py -shots 4 -interval 100
+    python take_photo.py -video 5
+    python take_photo.py -video 5 -fps 60
 """
 
 from __future__ import annotations
@@ -26,13 +28,16 @@ FRAME_HEIGHT = 800
 # Drop the first frames so the saved shot is not the one from stream startup.
 WARMUP_FRAMES = 8
 PHOTOS_DIR = Path(__file__).resolve().parent / "photos"
+VIDEOS_DIR = Path(__file__).resolve().parent / "videos"
 OPEN_TIMEOUT_S = 8.0
 FRAME_TIMEOUT_S = 5.0
+MIN_FPS = 15
+MAX_FPS = 100
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Take photos with the Arducam OV9782 and save them to photos/.",
+        description="Take photos or record video with the Arducam OV9782.",
         allow_abbrev=False,
     )
     parser.add_argument(
@@ -49,11 +54,36 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         default=0,
         help="Pause between photos, in milliseconds (default: 0). Ignored for a single photo.",
     )
+    parser.add_argument(
+        "-video",
+        dest="video_s",
+        type=float,
+        default=None,
+        help="Record a video of this many seconds instead of taking photos.",
+    )
+    parser.add_argument(
+        "-fps",
+        dest="fps",
+        type=int,
+        default=30,
+        help=f"Video frame rate (default: 30, range {MIN_FPS}-{MAX_FPS}). Used only with -video.",
+    )
     args = parser.parse_args(argv)
-    if args.shots < 1:
-        parser.error("-shots must be at least 1")
-    if args.interval_ms < 0:
-        parser.error("-interval must be 0 or greater")
+    given = set(argv)
+    if args.video_s is None:
+        if "-fps" in given:
+            parser.error("-fps is only used with -video")
+        if args.shots < 1:
+            parser.error("-shots must be at least 1")
+        if args.interval_ms < 0:
+            parser.error("-interval must be 0 or greater")
+    else:
+        if "-shots" in given or "-interval" in given:
+            parser.error("use -video on its own, without -shots or -interval")
+        if args.video_s <= 0:
+            parser.error("-video must be longer than 0 seconds")
+        if not MIN_FPS <= args.fps <= MAX_FPS:
+            parser.error(f"-fps must be from {MIN_FPS} to {MAX_FPS} for this camera")
     return args
 
 
@@ -199,6 +229,89 @@ class CameraStream:
             self.proc.stderr.close()
 
 
+def record_video(ffmpeg: str, seconds: float, fps: int) -> int:
+    """Record the camera stream straight to an MP4 for the requested duration."""
+    VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
+    path = VIDEOS_DIR / f"arducam_{stamp}.mp4"
+    print(f"Recording {seconds:g} s at {fps} fps with {CAMERA_NAME}.", flush=True)
+    proc = subprocess.Popen(
+        [
+            ffmpeg,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-rtbufsize",
+            "100M",
+            "-f",
+            "dshow",
+            "-video_size",
+            f"{FRAME_WIDTH}x{FRAME_HEIGHT}",
+            "-framerate",
+            str(fps),
+            "-vcodec",
+            "mjpeg",
+            "-i",
+            f"video={CAMERA_NAME}",
+            "-vf",
+            f"trim=start_frame={WARMUP_FRAMES},setpts=PTS-STARTPTS,format=yuv420p",
+            "-t",
+            f"{seconds:.3f}",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "18",
+            "-fps_mode",
+            "cfr",
+            "-an",
+            "-movflags",
+            "+faststart",
+            str(path),
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        _, err = proc.communicate()
+    except KeyboardInterrupt:
+        _stop_ffmpeg(proc)
+        if path.exists() and path.stat().st_size > 0:
+            print(f"Recording stopped. Saved {path}", flush=True)
+            return 0
+        print("Recording stopped before a video was saved.", file=sys.stderr)
+        return 1
+
+    if proc.returncode != 0 or not path.exists() or path.stat().st_size == 0:
+        detail = err.decode("utf-8", errors="replace").strip()
+        message = f"Could not record video from {CAMERA_NAME}."
+        if detail:
+            message = f"{message} {detail}"
+        print(message, file=sys.stderr)
+        return 1
+    print(f"Saved {path}", flush=True)
+    return 0
+
+
+def _stop_ffmpeg(proc: subprocess.Popen[bytes]) -> None:
+    try:
+        if proc.stdin is not None:
+            proc.stdin.write(b"q\n")
+            proc.stdin.flush()
+            proc.stdin.close()
+    except (BrokenPipeError, OSError):
+        proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=3)
+
+
 def save_photo(frame: bytes, index: int, total: int, gap_ms: int | None) -> Path:
     PHOTOS_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
@@ -211,19 +324,18 @@ def save_photo(frame: bytes, index: int, total: int, gap_ms: int | None) -> Path
     return path
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = parse_args(sys.argv[1:] if argv is None else argv)
-    if args.shots == 1:
+def take_photos(ffmpeg: str, shots: int, interval_ms: int) -> int:
+    if shots == 1:
         print(f"Taking 1 photo with {CAMERA_NAME}.", flush=True)
     else:
         print(
-            f"Taking {args.shots} photos with {CAMERA_NAME}, "
-            f"{args.interval_ms} ms between each.",
+            f"Taking {shots} photos with {CAMERA_NAME}, "
+            f"{interval_ms} ms between each.",
             flush=True,
         )
 
     try:
-        stream = CameraStream(ffmpeg_path(), choose_fps(args.interval_ms))
+        stream = CameraStream(ffmpeg, choose_fps(interval_ms))
     except RuntimeError as exc:
         print(exc, file=sys.stderr)
         return 1
@@ -245,19 +357,31 @@ def main(argv: list[str] | None = None) -> int:
         previous_id = 0
         ready_at = time.perf_counter()
         taken_at: float | None = None
-        for index in range(1, args.shots + 1):
+        for index in range(1, shots + 1):
             previous_id, frame = stream.wait_for_frame(previous_id, ready_at)
             now = time.perf_counter()
             gap_ms = None if taken_at is None else round((now - taken_at) * 1000)
-            save_photo(frame, index, args.shots, gap_ms)
+            save_photo(frame, index, shots, gap_ms)
             taken_at = now
-            ready_at = now + (args.interval_ms / 1000.0)
+            ready_at = now + (interval_ms / 1000.0)
     except RuntimeError as exc:
         print(exc, file=sys.stderr)
         return 1
     finally:
         stream.close()
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    try:
+        ffmpeg = ffmpeg_path()
+    except RuntimeError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    if args.video_s is not None:
+        return record_video(ffmpeg, args.video_s, args.fps)
+    return take_photos(ffmpeg, args.shots, args.interval_ms)
 
 
 if __name__ == "__main__":
