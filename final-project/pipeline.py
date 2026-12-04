@@ -53,7 +53,7 @@ from image_segmentation.dataset import find_pairs, group_of, list_images  # noqa
 from image_segmentation.main import segment  # noqa: E402
 from image_segmentation.ransac import Ellipse  # noqa: E402
 from image_segmentation.tracker import AOTracker  # noqa: E402
-from task2.main import mean_centroid  # noqa: E402
+from task2.main import moments_centroid  # noqa: E402
 
 VIDEO_EXT = {".mp4", ".avi", ".mov", ".mkv", ".webm"}
 COLUMNS = ["frame", "t", "mode", "x", "y", "ell_cx", "ell_cy", "ell_w", "ell_h", "ell_angle",
@@ -162,7 +162,7 @@ class SyntheticSource:
 # ===================================================================== Task 2
 def centroid(mask: np.ndarray):
     """task2.mean_centroid, or None when the mask is empty."""
-    return mean_centroid(mask) if mask.any() else None
+    return moments_centroid(mask) if mask.any() else None
 
 
 def measure_row(mask, ell, truth=None) -> dict:
