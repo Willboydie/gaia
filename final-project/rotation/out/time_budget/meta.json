@@ -1,0 +1,26 @@
+{
+  "video": "C:\\Users\\Admin\\vaults\\CompVis\\gaia\\videos\\arducam_20261203_132427_818.mp4",
+  "python": "C:\\Users\\Admin\\miniconda3\\python.exe",
+  "fps": 30.00003000003,
+  "width": 1280,
+  "height": 800,
+  "frame_count": 18001,
+  "focal_px": 800.0,
+  "focal_assumed": true,
+  "chunk_starts_s": [
+    10.0,
+    75.00363703333333,
+    140.00727406666667,
+    205.0109111,
+    270.01454813333334,
+    335.0181851666667,
+    400.0218222,
+    465.0254592333333,
+    530.0290962666667,
+    595.0327333
+  ],
+  "chunk_s": 5.0,
+  "frames_per_chunk": 150,
+  "slow_gap_frames": 60,
+  "frame_budget_ms": 33.333333333333336
+}

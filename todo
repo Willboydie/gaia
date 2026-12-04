@@ -1,0 +1,3 @@
+check that centre is being recomputed every frame
+think about filtering algorithms on the centre estimate across frames 
+(there are only certain ways it can move according to the mechanical model)

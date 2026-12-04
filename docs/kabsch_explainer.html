@@ -1,0 +1,922 @@
+<title>Kabsch Rotation Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: the same lab-bench system as the Pixel to Sphere and KLT Drift pages. Plain-English
+   overview first, then a 2D instrument (the answer as a vote), then the 3D instrument (the real fit). */
+:root {
+  --bg: #eef1f4;
+  --surface: #ffffff;
+  --sunken: #f5f7f9;
+  --ink: #15202b;
+  --muted: #5a6774;
+  --line: #d3dae1;
+  --ui: #1f4f7a;
+  --pa: #1f5fd6;      /* p: the arrow in the first frame */
+  --qb: #c26400;      /* q: the arrow in the second frame */
+  --fit: #03845d;     /* R p: the first arrow after our rotation */
+  --err: #ae1fbf;     /* the gap left over */
+  --warn: #b42318;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1318; --surface: #151c23; --sunken: #111820; --ink: #e2e8ee; --muted: #93a1ae; --line: #29343f;
+    --ui: #8cb8e6; --pa: #6aa6ff; --qb: #f5a524; --fit: #3fd3a0; --err: #e77cf5; --warn: #ff7a6b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1318; --surface: #151c23; --sunken: #111820; --ink: #e2e8ee; --muted: #93a1ae; --line: #29343f;
+  --ui: #8cb8e6; --pa: #6aa6ff; --qb: #f5a524; --fit: #3fd3a0; --err: #e77cf5; --warn: #ff7a6b;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.55; }
+.wrap {
+  max-width: 1180px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 64px;
+  display: grid; gap: 28px;
+}
+header { display: grid; gap: 8px; max-width: 76ch; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+h1 { font-family: var(--font-display); font-weight: 600; font-size: clamp(28px, 4vw, 40px); line-height: 1.1; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--font-display); font-weight: 600; font-size: 22px; margin: 0; text-wrap: balance; }
+h3 { font-family: var(--font-display); font-weight: 600; font-size: 16px; margin: 0; }
+p { margin: 0; }
+.lede { color: var(--muted); font-size: 16px; }
+.mono { font-family: var(--font-mono); }
+.c-pa { color: var(--pa); font-weight: 500; }
+.c-qb { color: var(--qb); font-weight: 500; }
+.c-fit { color: var(--fit); font-weight: 500; }
+.c-err { color: var(--err); font-weight: 500; }
+
+section.block { display: grid; gap: 14px; }
+.reading { display: grid; gap: 10px; max-width: 76ch; }
+.reading ol, .reading ul { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.eq {
+  font-family: var(--font-mono); font-size: 14px; background: var(--sunken); border: 1px solid var(--line);
+  border-radius: 8px; padding: 10px 14px; overflow-x: auto; white-space: nowrap; line-height: 1.9;
+}
+.note { font-size: 13px; color: var(--muted); max-width: 90ch; }
+
+/* overview */
+.overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.moves { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; counter-reset: mv; }
+.moves li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; counter-increment: mv; }
+.moves li::before {
+  content: counter(mv); font-family: var(--font-mono); font-size: 13px; font-weight: 500; color: var(--ui);
+  width: 26px; height: 26px; border: 1.5px solid var(--ui); border-radius: 50%; display: grid; place-items: center;
+}
+.moves b { font-weight: 600; }
+.moves p { color: var(--ink); }
+.moves .small { color: var(--muted); font-size: 14px; }
+.diagram { padding: 12px; overflow-x: auto; }
+.diagram svg { width: 100%; min-width: 640px; height: auto; display: block; }
+svg text { font-family: var(--font-mono); font-size: 12px; fill: var(--muted); }
+svg .t-ink { fill: var(--ink); }
+svg .t-big { font-size: 14px; fill: var(--ink); font-weight: 500; }
+svg .s-pa { stroke: var(--pa); fill: none; }
+svg .s-qb { stroke: var(--qb); fill: none; }
+svg .s-fit { stroke: var(--fit); fill: none; }
+svg .s-line { stroke: var(--line); fill: none; }
+svg .s-muted { stroke: var(--muted); fill: none; }
+svg .s-ui { stroke: var(--ui); fill: none; }
+svg .f-pa { fill: var(--pa); }
+svg .f-qb { fill: var(--qb); }
+svg .f-fit { fill: var(--fit); }
+svg .f-muted { fill: var(--muted); }
+svg .f-sunken { fill: var(--sunken); }
+svg .f-cell { fill: var(--ui); }
+.aside { background: var(--sunken); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; gap: 6px; font-size: 14px; }
+.aside h3 { font-size: 14px; }
+.aside p { color: var(--muted); }
+
+/* instruments */
+.inst { display: grid; grid-template-columns: minmax(0, 290px) minmax(0, 1fr); overflow: hidden; }
+.side { padding: 16px; border-right: 1px solid var(--line); display: grid; gap: 14px; align-content: start; }
+.main { padding: 16px; display: grid; gap: 14px; align-content: start; min-width: 0; }
+.views { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.view { display: grid; gap: 6px; min-width: 0; }
+.view .cap { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.view .cap b { color: var(--ink); font-weight: 600; }
+canvas { display: block; width: 100%; max-width: 100%; }
+.sq { aspect-ratio: 1 / 1; border-radius: 8px; background: var(--sunken); touch-action: none; }
+#c2 { cursor: grab; }
+#c3 { cursor: grab; }
+#s2plot { aspect-ratio: 16 / 5; background: var(--sunken); border-radius: 8px; }
+.ctl { display: grid; gap: 2px; }
+.ctl label { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); }
+.ctl output { font-family: var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+input[type="range"] { width: 100%; accent-color: var(--ui); }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { padding: 6px 11px; font-size: 13px; cursor: pointer; color: var(--muted); border-right: 1px solid var(--line); }
+.seg label:last-of-type { border-right: 0; }
+.seg input:checked + label { background: var(--ui); color: var(--surface); }
+.seg input:focus-visible + label { outline: 2px solid var(--ui); outline-offset: -2px; }
+.chk { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--muted); }
+.chk input { accent-color: var(--ui); margin-top: 3px; }
+.chk b { color: var(--ink); font-weight: 500; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button {
+  font: inherit; font-size: 13px; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--sunken); color: var(--ink); cursor: pointer;
+}
+button.primary { background: var(--ui); color: var(--surface); border-color: var(--ui); font-weight: 600; }
+button:hover { border-color: var(--ui); }
+button:focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }
+dl.vals { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; font-size: 13.5px; }
+dl.vals dt { color: var(--muted); }
+dl.vals dd { margin: 0; font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+dd.bad { color: var(--warn); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.sw.ring { background: transparent !important; border: 2px solid; }
+.sw.bar { width: 14px; height: 3px; border-radius: 2px; }
+.readouts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.box { background: var(--sunken); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.box h3 { font-size: 13.5px; }
+.mat { overflow-x: auto; }
+.mat table { border-collapse: collapse; font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.mat td { padding: 2px 8px; text-align: right; }
+.mat td:first-child { border-left: 1.5px solid var(--muted); }
+.mat td:last-child { border-right: 1.5px solid var(--muted); }
+.sigs { display: grid; gap: 6px; }
+.sig { display: grid; grid-template-columns: 26px minmax(0, 1fr) 54px; gap: 8px; align-items: center; font-size: 13px; }
+.sig .bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.sig .bar i { display: block; height: 100%; background: var(--ui); border-radius: 4px; }
+.sig span { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 2px; }
+.tile .k { font-size: 12px; color: var(--muted); }
+.tile .v { font-family: var(--font-mono); font-size: 16px; font-variant-numeric: tabular-nums; }
+.progress { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); }
+
+.proof { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.card { padding: 14px 16px; display: grid; gap: 6px; align-content: start; }
+.card p { font-size: 14px; color: var(--muted); }
+
+@media (max-width: 900px) {
+  .overview, .inst, .proof, .cards, .readouts { grid-template-columns: 1fr; }
+  .side { border-right: 0; border-bottom: 1px solid var(--line); }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .views { grid-template-columns: 1fr; }
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Task 3 · Rotation estimation · Step 4</div>
+    <h1>Kabsch: the one rotation that best lines up every match</h1>
+    <p class="lede">Tracking gives us hundreds of matched arrows from the globe's centre, each a little wrong. Kabsch turns all of them into a single best rotation, exactly and in one pass, with no starting guess and no iterations.</p>
+  </header>
+
+  <!-- ===================================================== overview -->
+  <section class="block" aria-labelledby="h-over">
+    <h2 id="h-over">Why we need it, and how it works</h2>
+    <div class="overview">
+      <div class="reading">
+        <p><b>The problem.</b> Steps 1 to 3 give us, for every feature we tracked, two arrows of length 1 from the globe's centre: <span class="c-pa">p</span>, where the feature pointed in the first frame, and <span class="c-qb">q</span>, where it points in the second. The globe is rigid and turns about its own centre, so one rotation <i>R</i> should carry every <span class="c-pa">p</span> onto its <span class="c-qb">q</span>.</p>
+        <p>With perfect tracking, two pairs would pin <i>R</i> down. Real tracking leaves every <span class="c-qb">q</span> a little off and a few badly wrong. So we ask for the rotation that comes closest for all pairs at once, measured as the sum of squared gaps:</p>
+        <div class="eq">find the rotation R that makes &nbsp;Σ w·|<span class="c-qb">q</span> − R<span class="c-pa">p</span>|²&nbsp; as small as possible</div>
+        <p><b>Why that is harder than it looks.</b> A rotation matrix has nine numbers but only three free choices: an axis direction (two) and an angle (one). Ordinary least squares over all nine numbers returns a matrix that also stretches and shears, which a spinning globe can't do. Insisting on a true rotation makes the problem curved, and curved problems usually need a starting guess and repeated refinement. Kabsch gets the exact best rotation directly.</p>
+        <p class="note">Wahba posed this problem in 1965 for pointing a satellite from star sightings. Kabsch solved the same problem in 1976 for comparing molecule shapes. Our code is <span class="mono">kabsch()</span> in <span class="mono">rotation/compare_trackers.py</span>.</p>
+      </div>
+      <div class="reading">
+        <p><b>How it works, in four moves.</b></p>
+        <ol class="moves">
+          <li><div><p><b>Turn "small gaps" into "good alignment".</b> Rotating an arrow doesn't change its length, and ours all have length 1. So |q − Rp|² = 2 − 2 q·Rp. Making the gaps small is the same as making each rotated <span class="c-pa">p</span> point along its <span class="c-qb">q</span> as closely as possible.</p></div></li>
+          <li><div><p><b>Squeeze every pair into nine numbers.</b> The alignment score Σ w q·Rp only depends on the data through one 3×3 matrix, H = Σ w p qᵀ. It records how directions in the first frame line up with directions in the second. Ten pairs or ten thousand, it is still nine numbers.</p></div></li>
+          <li><div><p><b>Split H into turn, stretch, turn.</b> The singular value decomposition writes any 3×3 matrix as H = U Σ Vᵀ: a rotation U, a stretch Σ along three axes, then a rotation V. The two rotations describe how the frames relate. The three stretch values σ₁ ≥ σ₂ ≥ σ₃ say how much evidence the data hold along each axis.</p></div></li>
+          <li><div><p><b>Keep the turns, drop the stretch.</b> The best rotation is R = V Uᵀ. If that comes out as a mirror image (determinant −1), flip the axis with the least evidence: R = V·diag(1, 1, d)·Uᵀ with d = det(V Uᵀ).</p></div></li>
+        </ol>
+        <div class="aside">
+          <h3>One textbook step is missing here, on purpose</h3>
+          <p>The usual Kabsch first subtracts the average position of each point set, to remove any sliding between them. Our arrows all start at the globe's centre, and that centre is the same point in both frames, so there is no sliding to remove.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel diagram" role="img" aria-label="Pipeline: matched arrows p and q are summed into a 3 by 3 matrix H, H is split into rotation U, stretch Sigma and rotation V, and the rotations are kept as R equals V U transpose.">
+      <svg viewBox="0 0 960 210" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M0,0 L10,5 L0,10 z" class="f-muted"></path>
+          </marker>
+          <marker id="ahp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M0,0 L10,5 L0,10 z" class="f-pa"></path>
+          </marker>
+          <marker id="ahq" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M0,0 L10,5 L0,10 z" class="f-qb"></path>
+          </marker>
+          <marker id="ahf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M0,0 L10,5 L0,10 z" class="f-fit"></path>
+          </marker>
+        </defs>
+        <!-- stage 1 -->
+        <text x="100" y="22" text-anchor="middle" class="t-big">matched arrows</text>
+        <circle cx="100" cy="112" r="62" class="s-line" stroke-width="1.5"></circle>
+        <line x1="100" y1="112" x2="151" y2="78" class="s-pa" stroke-width="2" marker-end="url(#ahp)"></line>
+        <line x1="100" y1="112" x2="113" y2="52" class="s-pa" stroke-width="2" marker-end="url(#ahp)"></line>
+        <line x1="100" y1="112" x2="157" y2="133" class="s-pa" stroke-width="2" marker-end="url(#ahp)"></line>
+        <line x1="100" y1="112" x2="135" y2="62" class="s-qb" stroke-width="2" marker-end="url(#ahq)"></line>
+        <line x1="100" y1="112" x2="84" y2="52" class="s-qb" stroke-width="2" marker-end="url(#ahq)"></line>
+        <line x1="100" y1="112" x2="160" y2="104" class="s-qb" stroke-width="2" marker-end="url(#ahq)"></line>
+        <circle cx="100" cy="112" r="3" class="f-muted"></circle>
+        <text x="100" y="196" text-anchor="middle"><tspan class="t-ink">p</tspan>ᵢ before, <tspan class="t-ink">q</tspan>ᵢ after</text>
+        <line x1="190" y1="112" x2="252" y2="112" class="s-muted" stroke-width="1.5" marker-end="url(#ah)"></line>
+        <text x="221" y="102" text-anchor="middle">add up</text>
+        <!-- stage 2 -->
+        <text x="340" y="22" text-anchor="middle" class="t-big">H = Σ w p qᵀ</text>
+        <g transform="translate(286,58)">
+          <rect x="0" y="0" width="34" height="34" rx="3" class="f-cell" opacity="0.85"></rect>
+          <rect x="37" y="0" width="34" height="34" rx="3" class="f-cell" opacity="0.25"></rect>
+          <rect x="74" y="0" width="34" height="34" rx="3" class="f-cell" opacity="0.12"></rect>
+          <rect x="0" y="37" width="34" height="34" rx="3" class="f-cell" opacity="0.3"></rect>
+          <rect x="37" y="37" width="34" height="34" rx="3" class="f-cell" opacity="0.7"></rect>
+          <rect x="74" y="37" width="34" height="34" rx="3" class="f-cell" opacity="0.18"></rect>
+          <rect x="0" y="74" width="34" height="34" rx="3" class="f-cell" opacity="0.1"></rect>
+          <rect x="37" y="74" width="34" height="34" rx="3" class="f-cell" opacity="0.2"></rect>
+          <rect x="74" y="74" width="34" height="34" rx="3" class="f-cell" opacity="0.55"></rect>
+        </g>
+        <text x="340" y="196" text-anchor="middle">all pairs in nine numbers</text>
+        <line x1="412" y1="112" x2="474" y2="112" class="s-muted" stroke-width="1.5" marker-end="url(#ah)"></line>
+        <text x="443" y="102" text-anchor="middle">SVD</text>
+        <!-- stage 3 -->
+        <text x="600" y="22" text-anchor="middle" class="t-big">H = U · Σ · Vᵀ</text>
+        <g transform="translate(520,112)">
+          <circle r="26" class="s-ui" stroke-width="1.5"></circle>
+          <path d="M 18 -18 A 26 26 0 0 1 18 18" class="s-ui" stroke-width="2.5"></path>
+          <path d="M 13 13 L 18 18 L 22 11" class="s-ui" stroke-width="2.5"></path>
+          <text y="50" text-anchor="middle" class="t-ink">U</text>
+        </g>
+        <g transform="translate(600,112)">
+          <ellipse rx="34" ry="14" class="s-muted" stroke-width="1.5" stroke-dasharray="3 3"></ellipse>
+          <line x1="-34" y1="0" x2="34" y2="0" class="s-muted" stroke-width="1"></line>
+          <line x1="0" y1="-14" x2="0" y2="14" class="s-muted" stroke-width="1"></line>
+          <text y="50" text-anchor="middle" class="t-ink">Σ</text>
+        </g>
+        <g transform="translate(680,112)">
+          <circle r="26" class="s-ui" stroke-width="1.5"></circle>
+          <path d="M -18 18 A 26 26 0 0 1 -18 -18" class="s-ui" stroke-width="2.5"></path>
+          <path d="M -13 -13 L -18 -18 L -22 -11" class="s-ui" stroke-width="2.5"></path>
+          <text y="50" text-anchor="middle" class="t-ink">V</text>
+        </g>
+        <text x="600" y="196" text-anchor="middle">turn · stretch · turn</text>
+        <line x1="724" y1="112" x2="786" y2="112" class="s-muted" stroke-width="1.5" marker-end="url(#ah)"></line>
+        <text x="755" y="102" text-anchor="middle">drop Σ</text>
+        <!-- stage 4 -->
+        <text x="870" y="22" text-anchor="middle" class="t-big">R = V Uᵀ</text>
+        <circle cx="870" cy="112" r="62" class="s-line" stroke-width="1.5"></circle>
+        <line x1="870" y1="112" x2="906" y2="63" class="s-fit" stroke-width="2" marker-end="url(#ahf)"></line>
+        <line x1="870" y1="112" x2="855" y2="53" class="s-fit" stroke-width="2" marker-end="url(#ahf)"></line>
+        <line x1="870" y1="112" x2="930" y2="107" class="s-fit" stroke-width="2" marker-end="url(#ahf)"></line>
+        <line x1="870" y1="112" x2="905" y2="62" class="s-qb" stroke-width="1.2" stroke-dasharray="3 3"></line>
+        <line x1="870" y1="112" x2="854" y2="52" class="s-qb" stroke-width="1.2" stroke-dasharray="3 3"></line>
+        <line x1="870" y1="112" x2="930" y2="104" class="s-qb" stroke-width="1.2" stroke-dasharray="3 3"></line>
+        <circle cx="870" cy="112" r="3" class="f-muted"></circle>
+        <text x="870" y="196" text-anchor="middle"><tspan class="t-ink">R p</tspan>ᵢ lands on <tspan class="t-ink">q</tspan>ᵢ</text>
+      </svg>
+    </div>
+  </section>
+
+  <!-- ===================================================== 2D -->
+  <section class="block" aria-labelledby="h-2d">
+    <h2 id="h-2d">In 2D, the best rotation is the result of a vote</h2>
+    <div class="reading">
+      <p>A 2D rotation is one angle θ, which makes the idea easy to see. Each pair "votes" for the angle that would carry its own <span class="c-pa">p</span> exactly onto its <span class="c-qb">q</span>. The alignment score from move 1 adds up as Σ cos(voteᵢ − θ), a single smooth wave in θ with exactly one peak. Its peak has a formula:</p>
+      <div class="eq">θ̂ = atan2( Σ p×q , Σ p·q )</div>
+      <p>That formula is the same as drawing each vote as an arrow of length 1 pointing at its angle, adding the arrows tip to tail, and reading off the direction of the total. Votes that agree add up. Noisy votes partly cancel. A wild vote can only pull the total by one arrow's length, however wrong it is.</p>
+    </div>
+    <div class="panel inst">
+      <div class="side">
+        <div class="ctl"><label for="n2">Matched pairs <output id="n2o">6</output></label><input id="n2" type="range" min="2" max="12" step="1" value="6"></div>
+        <div class="ctl"><label for="th2">True rotation <output id="th2o">40°</output></label><input id="th2" type="range" min="-150" max="150" step="1" value="40"></div>
+        <div class="ctl"><label for="nz2">Tracking noise <output id="nz2o">10°</output></label><input id="nz2" type="range" min="0" max="60" step="1" value="10"></div>
+        <div class="ctl"><label for="cd2">Your guess θ <output id="cd2o">0°</output></label><input id="cd2" type="range" min="-180" max="180" step="1" value="0"></div>
+        <div class="row">
+          <button id="best2" class="primary" type="button">Jump to the best θ</button>
+          <button id="new2" type="button">New points</button>
+        </div>
+        <p class="note">Drag an orange point to change a match, for example to make one wildly wrong. Moving a slider resets dragged points.</p>
+        <dl class="vals">
+          <dt>True rotation</dt><dd id="r2-true">—</dd>
+          <dt>Best θ̂ (Kabsch)</dt><dd id="r2-best">—</dd>
+          <dt>Error</dt><dd id="r2-err">—</dd>
+          <dt>Your θ: Σ gaps²</dt><dd id="r2-gap">—</dd>
+          <dt>Best θ̂: Σ gaps²</dt><dd id="r2-gapb">—</dd>
+          <dt>Agreement |mean vote|</dt><dd id="r2-agree">—</dd>
+        </dl>
+      </div>
+      <div class="main">
+        <div class="views">
+          <div class="view">
+            <div class="cap"><b>The matches</b><span>rotate p by your θ</span></div>
+            <canvas id="c2" class="sq" aria-label="Circle with matched points p and q and the rotated points R p"></canvas>
+          </div>
+          <div class="view">
+            <div class="cap"><b>The votes, tip to tail</b><span>mean of n unit arrows</span></div>
+            <canvas id="v2" class="sq" aria-label="Each pair's vote drawn as an arrow, added tip to tail"></canvas>
+          </div>
+        </div>
+        <div class="view">
+          <div class="cap"><b>Alignment score for every θ</b><span>(1/n) Σ q·R(θ)p</span></div>
+          <canvas id="s2plot" aria-label="Alignment score against the guessed angle"></canvas>
+        </div>
+        <div class="legend">
+          <span><i class="sw" style="background:var(--pa)"></i>p, first frame</span>
+          <span><i class="sw" style="background:var(--qb)"></i>q, second frame</span>
+          <span><i class="sw ring" style="border-color:var(--fit)"></i>R(θ) p at your guess</span>
+          <span><i class="sw bar" style="background:var(--err)"></i>gap left over</span>
+          <span><i class="sw bar" style="background:var(--fit)"></i>vote total and the best θ̂</span>
+        </div>
+      </div>
+    </div>
+    <p class="note">In 3D a rotation has three numbers, so there is no single atan2. The score still has the same simple shape, Σ w q·Rp = trace(R H), and the 3×3 matrix H is the 3D version of the vote total. The SVD does the job atan2 did here: it reads the best rotation off H.</p>
+  </section>
+
+  <!-- ===================================================== 3D -->
+  <section class="block" aria-labelledby="h-3d">
+    <h2 id="h-3d">Kabsch in 3D, on a globe like ours</h2>
+    <div class="reading">
+      <p>The sphere below is the globe. The camera looks at it from the front, and the dashed ring marks the patch of surface we can track on, as in our pipeline (the inner 70% of the disc). A true rotation moves each <span class="c-pa">p</span> to its <span class="c-qb">q</span>; noise and wrong matches are added on top. Kabsch then sees only the arrows and finds <span class="c-fit">R̂</span>. Drag the sphere to look around it.</p>
+    </div>
+    <div class="panel inst">
+      <div class="side">
+        <div class="ctl"><label for="n3">Matched pairs <output id="n3o">30</output></label><input id="n3" type="range" min="2" max="80" step="1" value="30"></div>
+        <div class="ctl"><label for="cap3">Trackable patch radius <output id="cap3o">44°</output></label><input id="cap3" type="range" min="5" max="90" step="1" value="44"></div>
+        <div class="ctl"><label for="ang3">True rotation <output id="ang3o">25°</output></label><input id="ang3" type="range" min="0" max="90" step="0.5" value="25"></div>
+        <div class="ctl"><label for="tilt3">Axis tilt towards camera <output id="tilt3o">0°</output></label><input id="tilt3" type="range" min="0" max="90" step="1" value="0"></div>
+        <div class="ctl"><label for="nz3">Tracking noise <output id="nz3o">1.5°</output></label><input id="nz3" type="range" min="0" max="15" step="0.1" value="1.5"></div>
+        <div class="ctl"><label for="out3">Wrong matches <output id="out3o">0%</output></label><input id="out3" type="range" min="0" max="60" step="1" value="0"></div>
+        <label class="chk"><input id="ransac3" type="checkbox"><span><b>RANSAC first</b>: fit 2-pair samples, keep the one most pairs agree with, refit on those</span></label>
+        <label class="chk"><input id="guard3" type="checkbox" checked><span><b>Mirror guard</b>: R = V·diag(1, 1, d)·Uᵀ</span></label>
+        <div class="row">
+          <button id="new3" type="button">New points</button>
+          <button id="cam3" type="button">Camera's view</button>
+          <button id="side3" type="button">Side view</button>
+        </div>
+        <div class="row">
+          <span class="note">Show</span>
+          <div class="seg" role="radiogroup" aria-label="What to draw">
+            <input type="radio" name="show3" id="sh-both" value="both" checked><label for="sh-both">Both</label>
+            <input type="radio" name="show3" id="sh-match" value="match"><label for="sh-match">Matches</label>
+            <input type="radio" name="show3" id="sh-fit" value="fit"><label for="sh-fit">Fit</label>
+          </div>
+        </div>
+      </div>
+      <div class="main">
+        <div class="views">
+          <div class="view">
+            <div class="cap"><b>The globe</b><span id="c3cap">drag to turn</span></div>
+            <canvas id="c3" class="sq" aria-label="Sphere with matched arrows, the fitted rotation and the rotation axes"></canvas>
+            <div class="legend">
+              <span><i class="sw" style="background:var(--pa)"></i>p</span>
+              <span><i class="sw" style="background:var(--qb)"></i>q</span>
+              <span><i class="sw ring" style="border-color:var(--fit)"></i>R̂ p</span>
+              <span><i class="sw bar" style="background:var(--err)"></i>gap</span>
+              <span><i class="sw bar" style="background:var(--pa)"></i>true axis</span>
+              <span><i class="sw bar" style="background:var(--fit)"></i>found axis</span>
+              <span><i class="sw" style="background:var(--warn)"></i>rejected by RANSAC</span>
+            </div>
+          </div>
+          <div class="stack" style="display:grid; gap:12px; align-content:start; min-width:0">
+            <div class="box">
+              <h3>The answer</h3>
+              <dl class="vals">
+                <dt>True</dt><dd id="r3-true">—</dd>
+                <dt>Found</dt><dd id="r3-found">—</dd>
+                <dt>Rotation error</dt><dd id="r3-err">—</dd>
+                <dt>Spin-angle error</dt><dd id="r3-spin">—</dd>
+                <dt>Axis error</dt><dd id="r3-axerr">—</dd>
+                <dt>Gap, root mean square</dt><dd id="r3-rms">—</dd>
+                <dt>Pairs used</dt><dd id="r3-used">—</dd>
+                <dt>det(V Uᵀ)</dt><dd id="r3-det">—</dd>
+              </dl>
+            </div>
+            <div class="box">
+              <h3>H = Σ p qᵀ / n</h3>
+              <div class="mat"><table id="Hmat" aria-label="H matrix"></table></div>
+              <h3>Stretch values: evidence per axis</h3>
+              <div class="sigs" id="sigs"></div>
+            </div>
+          </div>
+        </div>
+        <div class="box">
+          <h3>Repeat it 500 times with these settings</h3>
+          <div class="row"><button id="trial3" class="primary" type="button">Run 500 trials</button><span class="progress" id="trialmsg">Each trial draws new points and noise.</span></div>
+          <div class="tiles">
+            <div class="tile"><span class="k">Rotation error, median</span><span class="v" id="t-med">—</span></div>
+            <div class="tile"><span class="k">Spin-angle error, median</span><span class="v" id="t-spin">—</span></div>
+            <div class="tile"><span class="k">Axis error, median</span><span class="v" id="t-ax">—</span></div>
+            <div class="tile"><span class="k">Mirror-image fits</span><span class="v" id="t-mir">—</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="reading">
+      <p><b>Things to try.</b></p>
+      <ul>
+        <li><b>Wrong matches.</b> Set wrong matches to 30%. Plain Kabsch is pulled off, because a squared gap lets one bad pair count heavily. Tick RANSAC and the bad pairs turn red and stop counting.</li>
+        <li><b>Where the evidence is.</b> Shrink the patch to 10° with noise at 3° and look at the stretch values: σ₁ is large and σ₂, σ₃ are small. All the arrows point roughly at the camera, so a turn about the line of sight barely moves them, and that part of the rotation is poorly measured. Now run 500 trials at tilt 0° (spin about a vertical axis, like our globe) and at tilt 90° (spin about the line of sight). The total rotation error is about the same, but where it lands differs. At tilt 0° the weak part only tips the found axis and the spin angle stays accurate. At tilt 90° it goes straight into the spin angle. The spin angle is what gives us ω, so a near-vertical axis is the lucky case.</li>
+        <li><b>The mirror.</b> Set pairs to 2, untick the mirror guard and run 500 trials. About half the fits come out as mirror images. See the section below.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ===================================================== proof -->
+  <section class="block" aria-labelledby="h-proof">
+    <h2 id="h-proof">Why dropping the stretch gives the best rotation</h2>
+    <div class="proof">
+      <div class="reading">
+        <p>Write the alignment score with H split into its three parts. The trace (sum of the diagonal) lets the factors be moved around in a cycle:</p>
+        <div class="eq">Σ w q·Rp = trace(R H) = trace(R U Σ Vᵀ) = trace(M Σ), &nbsp;M = Vᵀ R U</div>
+        <p>M is a rotation times a rotation times a rotation, so it is a rotation (or a mirror if U and V disagree). No entry of a rotation matrix can exceed 1. So:</p>
+        <div class="eq">trace(M Σ) = σ₁M₁₁ + σ₂M₂₂ + σ₃M₃₃ ≤ σ₁ + σ₂ + σ₃</div>
+        <p>The ceiling is reached when M is the identity, which means Vᵀ R U = I, or R = V Uᵀ. The σ values only set how much each axis counts. They never change which rotation wins, so they can be thrown away.</p>
+      </div>
+      <div class="reading">
+        <h3>The mirror guard</h3>
+        <p>If V Uᵀ has determinant −1, then M = I would need R to be a mirror, which no physical globe can do. The best true rotation then has M = diag(1, 1, −1): it gives up alignment along the axis with the least evidence, σ₃, where the loss (2σ₃) is smallest. That is the d in R = V·diag(1, 1, d)·Uᵀ.</p>
+        <p><b>When does it matter?</b> When one axis has almost no evidence, so σ₃ is near zero. The extreme case is exactly two pairs. Two arrows span a plane, H has σ₃ = 0, and the SVD picks the sign of its third axis arbitrarily, so about half the unguarded fits are mirrors. Our RANSAC fits exactly two pairs per try, so without the guard about half its samples would be mirrors and useless.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== our globe -->
+  <section class="block" aria-labelledby="h-ours">
+    <h2 id="h-ours">What this means for our globe</h2>
+    <div class="cards">
+      <div class="panel card">
+        <h3>The size of the gaps</h3>
+        <p>In our test clip the globe's disc has a radius of 267 px. A 3 px tracking error at the disc centre is 3 / 267 rad ≈ 0.64° on the sphere, which is the RANSAC threshold we use. Points near the rim are seen edge-on, so the same pixel error there is a bigger angle. Our fit weights each pair by w = −n·d, which is 1 at the centre of the disc and falls to 0 at the rim.</p>
+      </div>
+      <div class="panel card">
+        <h3>From R to spin rate</h3>
+        <p>The angle turned is arccos((trace R − 1) / 2), and the axis comes from the off-diagonal entries of R. Dividing by the time between frames gives ω. With frames 2 s apart we measured about 0.66 to 0.70 °/s, which is only about 1.4° per pair of frames. That small angle is why tracking quality matters so much.</p>
+      </div>
+      <div class="panel card">
+        <h3>What Kabsch can't fix</h3>
+        <p>Kabsch trusts its arrows. If every track drifts the same way, as frame-to-frame KLT does, the drift looks exactly like a slightly different rotation: the gaps stay small and RANSAC accepts everything. Likewise, our focal length is still assumed (800 px), and a wrong value bends every lifted arrow in the same way. Both have to be fixed before this step.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var D2R = Math.PI / 180, R2D = 180 / Math.PI;
+
+  /* ------------------------------------------------------------ helpers */
+  function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function gauss(r) { var u = 1 - r(), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+  function tokens() {
+    var cs = getComputedStyle(document.documentElement), g = function (n) { return cs.getPropertyValue(n).trim(); };
+    return { surface: g("--surface"), sunken: g("--sunken"), ink: g("--ink"), muted: g("--muted"), line: g("--line"), ui: g("--ui"),
+      pa: g("--pa"), qb: g("--qb"), fit: g("--fit"), err: g("--err"), warn: g("--warn"), mono: g("--font-mono") };
+  }
+  function fit(c) {
+    var r = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    var w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    return { w: w, h: h, dpr: dpr };
+  }
+  function fmt(v, d) { return (v < 0 ? "−" : "") + Math.abs(v).toFixed(d); }
+  function wrap180(a) { a = ((a + 180) % 360 + 360) % 360 - 180; return a; }
+  function dot(ctx, x, y, r, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+  function ring(ctx, x, y, r, col, lw) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); }
+  function line(ctx, x0, y0, x1, y1, col, lw, dash) {
+    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]);
+  }
+  function arrow(ctx, x0, y0, x1, y1, col, lw, head) {
+    line(ctx, x0, y0, x1, y1, col, lw);
+    var dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 1) return;
+    var ux = dx / L, uy = dy / L, h = Math.min(head, L * 0.5);
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x1, y1);
+    ctx.lineTo(x1 - ux * h - uy * h * 0.45, y1 - uy * h + ux * h * 0.45);
+    ctx.lineTo(x1 - ux * h + uy * h * 0.45, y1 - uy * h - ux * h * 0.45); ctx.closePath(); ctx.fill();
+  }
+
+  /* ------------------------------------------------------------ 3-vectors and 3x3 matrices (rows) */
+  function vdot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function vcross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function vnorm(a) { var l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
+  function mv(M, v) { return [M[0][0] * v[0] + M[0][1] * v[1] + M[0][2] * v[2], M[1][0] * v[0] + M[1][1] * v[1] + M[1][2] * v[2], M[2][0] * v[0] + M[2][1] * v[1] + M[2][2] * v[2]]; }
+  function mm(A, B) { var C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++) C[i][j] = A[i][0] * B[0][j] + A[i][1] * B[1][j] + A[i][2] * B[2][j]; return C; }
+  function mt(A) { return [[A[0][0], A[1][0], A[2][0]], [A[0][1], A[1][1], A[2][1]], [A[0][2], A[1][2], A[2][2]]]; }
+  function det3(M) { return M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]); }
+  function fromCols(a, b, c) { return [[a[0], b[0], c[0]], [a[1], b[1], c[1]], [a[2], b[2], c[2]]]; }
+  function rodrigues(axis, ang) {
+    var n = vnorm(axis), x = n[0], y = n[1], z = n[2], c = Math.cos(ang), s = Math.sin(ang), C = 1 - c;
+    return [[c + x * x * C, x * y * C - z * s, x * z * C + y * s], [y * x * C + z * s, c + y * y * C, y * z * C - x * s], [z * x * C - y * s, z * y * C + x * s, c + z * z * C]];
+  }
+  function axisAngle(R) {
+    var t = (R[0][0] + R[1][1] + R[2][2] - 1) / 2, ang = Math.acos(Math.max(-1, Math.min(1, t)));
+    var ax = [R[2][1] - R[1][2], R[0][2] - R[2][0], R[1][0] - R[0][1]], l = Math.hypot(ax[0], ax[1], ax[2]);
+    return { ang: ang, axis: l > 1e-12 ? [ax[0] / l, ax[1] / l, ax[2] / l] : [0, 1, 0] };
+  }
+  function angBetween(a, b) { return Math.acos(Math.max(-1, Math.min(1, vdot(a, b)))); }
+
+  // symmetric 3x3 eigen-decomposition by Jacobi sweeps; eigenvalues sorted high to low
+  function eigSym(S) {
+    var A = S.map(function (r) { return r.slice(); }), V = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], pairs = [[0, 1], [0, 2], [1, 2]];
+    for (var sweep = 0; sweep < 60; sweep++) {
+      var off = A[0][1] * A[0][1] + A[0][2] * A[0][2] + A[1][2] * A[1][2];
+      if (off < 1e-30) break;
+      for (var k = 0; k < 3; k++) {
+        var p = pairs[k][0], q = pairs[k][1], apq = A[p][q];
+        if (Math.abs(apq) < 1e-300) continue;
+        var th = (A[q][q] - A[p][p]) / (2 * apq), t = (th >= 0 ? 1 : -1) / (Math.abs(th) + Math.sqrt(th * th + 1));
+        var c = 1 / Math.sqrt(t * t + 1), s = t * c, i, x, y;
+        for (i = 0; i < 3; i++) { x = A[i][p]; y = A[i][q]; A[i][p] = c * x - s * y; A[i][q] = s * x + c * y; }
+        for (i = 0; i < 3; i++) { x = A[p][i]; y = A[q][i]; A[p][i] = c * x - s * y; A[q][i] = s * x + c * y; }
+        for (i = 0; i < 3; i++) { x = V[i][p]; y = V[i][q]; V[i][p] = c * x - s * y; V[i][q] = s * x + c * y; }
+      }
+    }
+    var vals = [A[0][0], A[1][1], A[2][2]], idx = [0, 1, 2].sort(function (a, b) { return vals[b] - vals[a]; });
+    return { vals: idx.map(function (i) { return vals[i]; }), vecs: idx.map(function (i) { return [V[0][i], V[1][i], V[2][i]]; }) };
+  }
+  // H = U diag(sig) V^T. When sigma3 is zero the sign of the third axis is arbitrary, as in any SVD library.
+  function svd3(H, rnd) {
+    var e = eigSym(mm(mt(H), H)), sig = e.vals.map(function (v) { return Math.sqrt(Math.max(0, v)); }), v = e.vecs;
+    if (!(sig[1] > 1e-12 * Math.max(1e-300, sig[0]))) return null;
+    var u1 = vnorm(mv(H, v[0])), u2 = mv(H, v[1]);
+    var k = vdot(u2, u1); u2 = vnorm([u2[0] - k * u1[0], u2[1] - k * u1[1], u2[2] - k * u1[2]]);
+    var u3;
+    // sigma comes from sqrt(eigenvalue of H^T H), so a true zero shows up as ~1e-8: use a loose cutoff
+    if (sig[2] > 1e-6 * sig[0]) u3 = vnorm(mv(H, v[2]));
+    else { u3 = vcross(u1, u2); if ((rnd ? rnd() : 0.9) < 0.5) u3 = [-u3[0], -u3[1], -u3[2]]; sig[2] = 0; }
+    return { U: fromCols(u1, u2, u3), V: fromCols(v[0], v[1], v[2]), sig: sig };
+  }
+  // the Kabsch fit, same convention as kabsch() in compare_trackers.py
+  function kabsch(P, Q, idx, guard, rnd) {
+    var H = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    for (var n = 0; n < idx.length; n++) {
+      var p = P[idx[n]], q = Q[idx[n]];
+      for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++) H[i][j] += p[i] * q[j];
+    }
+    var s = svd3(H, rnd); if (!s) return null;
+    var VUt = mm(s.V, mt(s.U)), d = det3(VUt) < 0 ? -1 : 1;
+    var R = (guard && d < 0) ? mm(mm(s.V, [[1, 0, 0], [0, 1, 0], [0, 0, -1]]), mt(s.U)) : VUt;
+    return { R: R, H: H, sig: s.sig, d: d, mirror: det3(R) < 0 };
+  }
+  function residual(R, p, q) { return angBetween(q, mv(R, p)); }
+  function ransac(P, Q, thr, guard, rnd) {
+    var n = P.length, best = [], all = [];
+    for (var i = 0; i < n; i++) all.push(i);
+    for (var it = 0; it < 200; it++) {
+      var a = Math.floor(rnd() * n), b = Math.floor(rnd() * (n - 1)); if (b >= a) b++;
+      if (Math.abs(vdot(P[a], P[b])) > 0.9995) continue;
+      var f = kabsch(P, Q, [a, b], guard, rnd); if (!f || f.mirror) continue;
+      var inl = all.filter(function (j) { return residual(f.R, P[j], Q[j]) < thr; });
+      if (inl.length > best.length) best = inl;
+    }
+    if (best.length < 3) return null;
+    var fr = null;
+    for (var r = 0; r < 2; r++) {
+      fr = kabsch(P, Q, best, guard, rnd); if (!fr) return null;
+      var R = fr.R; best = all.filter(function (j) { return residual(R, P[j], Q[j]) < thr; });
+      if (best.length < 3) return null;
+    }
+    fr = kabsch(P, Q, best, guard, rnd);
+    if (fr) fr.used = best;
+    return fr;
+  }
+
+  /* ============================================================ 2D instrument */
+  var s2 = { n: 6, th: 40, noise: 10, cand: 0, seed: 7, p: [], g: [], q: [], drag: -1 };
+  function gen2() {
+    var r = mulberry32(s2.seed * 7919 + 13);
+    s2.p = []; s2.g = [];
+    for (var i = 0; i < 12; i++) { s2.p.push(r() * 360 - 180); s2.g.push(gauss(r)); }
+    regen2();
+  }
+  function regen2() { s2.q = []; for (var i = 0; i < 12; i++) s2.q.push(s2.p[i] + s2.th + s2.noise * s2.g[i]); }
+  function solve2() {
+    var C = 0, S = 0;
+    for (var i = 0; i < s2.n; i++) { var d = (s2.q[i] - s2.p[i]) * D2R; C += Math.cos(d); S += Math.sin(d); }
+    return { C: C, S: S, best: Math.atan2(S, C) * R2D, agree: Math.hypot(C, S) / s2.n };
+  }
+  function gaps2(th) { var g = 0; for (var i = 0; i < s2.n; i++) g += 2 - 2 * Math.cos((s2.q[i] - s2.p[i] - th) * D2R); return g; }
+  var geo2 = null;
+  function draw2() {
+    var T = tokens(), sol = solve2();
+    // the matches
+    var c = $("c2"), dim = fit(c), ctx = c.getContext("2d"), w = dim.w, h = dim.h, dpr = dim.dpr;
+    ctx.clearRect(0, 0, w, h);
+    var cx = w / 2, cy = h / 2, R0 = Math.min(w, h) * 0.38;
+    geo2 = { cx: cx, cy: cy, R0: R0, dpr: dpr };
+    ring(ctx, cx, cy, R0, T.line, 1.5 * dpr);
+    line(ctx, cx - R0 - 10 * dpr, cy, cx + R0 + 10 * dpr, cy, T.line, 1 * dpr);
+    line(ctx, cx, cy - R0 - 10 * dpr, cx, cy + R0 + 10 * dpr, T.line, 1 * dpr);
+    function P(a, rad) { rad = rad || R0; return [cx + rad * Math.cos(a * D2R), cy - rad * Math.sin(a * D2R)]; }
+    for (var i = 0; i < s2.n; i++) {
+      var pp = P(s2.p[i]), qq = P(s2.q[i]), rp = P(s2.p[i] + s2.cand);
+      // the pair's own vote: arc from p to q just inside the circle
+      var a0 = s2.p[i], d = wrap180(s2.q[i] - s2.p[i]), rr = R0 * 0.86;
+      ctx.strokeStyle = T.muted; ctx.lineWidth = 1 * dpr; ctx.setLineDash([3 * dpr, 3 * dpr]); ctx.beginPath();
+      for (var k = 0; k <= 24; k++) { var pt = P(a0 + d * k / 24, rr); if (k) ctx.lineTo(pt[0], pt[1]); else ctx.moveTo(pt[0], pt[1]); }
+      ctx.stroke(); ctx.setLineDash([]);
+      line(ctx, rp[0], rp[1], qq[0], qq[1], T.err, 2 * dpr);
+      line(ctx, cx, cy, pp[0], pp[1], T.pa, 1 * dpr, [2 * dpr, 3 * dpr]);
+      dot(ctx, pp[0], pp[1], 5.5 * dpr, T.pa);
+      ring(ctx, rp[0], rp[1], 8 * dpr, T.fit, 2.2 * dpr);
+      dot(ctx, qq[0], qq[1], 6.5 * dpr, T.qb);
+      ring(ctx, qq[0], qq[1], 9.5 * dpr, T.qb, 1 * dpr);
+    }
+    ctx.font = "500 " + 11 * dpr + "px " + T.mono; ctx.fillStyle = T.muted; ctx.textAlign = "left"; ctx.textBaseline = "top";
+    ctx.fillText("θ = " + fmt(s2.cand, 0) + "°", 10 * dpr, 10 * dpr);
+
+    // the votes
+    var v = $("v2"), dv = fit(v), vx = v.getContext("2d"), W = dv.w, Hh = dv.h;
+    vx.clearRect(0, 0, W, Hh);
+    var ox = W / 2, oy = Hh / 2, Rv = Math.min(W, Hh) * 0.4;
+    ring(vx, ox, oy, Rv, T.line, 1.5 * dpr);
+    line(vx, ox - Rv - 10 * dpr, oy, ox + Rv + 10 * dpr, oy, T.line, 1 * dpr);
+    line(vx, ox, oy - Rv - 10 * dpr, ox, oy + Rv + 10 * dpr, T.line, 1 * dpr);
+    var ca = P(0, 0); // unused, keeps P symmetric
+    var gx = ox + Rv * Math.cos(s2.cand * D2R), gy = oy - Rv * Math.sin(s2.cand * D2R);
+    line(vx, ox, oy, gx, gy, T.fit, 1.2 * dpr, [4 * dpr, 4 * dpr]);
+    var x = ox, y = oy;
+    for (i = 0; i < s2.n; i++) {
+      var dd = (s2.q[i] - s2.p[i]) * D2R, nx = x + Rv / s2.n * Math.cos(dd), ny = y - Rv / s2.n * Math.sin(dd);
+      arrow(vx, x, y, nx, ny, T.qb, 1.6 * dpr, 7 * dpr); x = nx; y = ny;
+    }
+    arrow(vx, ox, oy, x, y, T.fit, 3 * dpr, 11 * dpr);
+    // angle arc for the result
+    vx.strokeStyle = T.fit; vx.lineWidth = 1.5 * dpr; vx.beginPath();
+    var b = sol.best * D2R; vx.arc(ox, oy, Rv * 0.22, 0, -b, b > 0); vx.stroke();
+    vx.font = "500 " + 11 * dpr + "px " + T.mono; vx.fillStyle = T.muted; vx.textAlign = "left"; vx.textBaseline = "top";
+    vx.fillText("ring = all votes agree", 10 * dpr, 10 * dpr);
+    vx.fillStyle = T.fit; vx.fillText("θ̂ = " + fmt(sol.best, 1) + "°", 10 * dpr, Hh - 22 * dpr);
+
+    // the score curve
+    var sp = $("s2plot"), ds = fit(sp), sx = sp.getContext("2d"), SW = ds.w, SH = ds.h;
+    sx.clearRect(0, 0, SW, SH);
+    var ml = 40 * dpr, mr = 12 * dpr, mt_ = 12 * dpr, mb = 26 * dpr, pw = SW - ml - mr, ph = SH - mt_ - mb;
+    var X = function (t) { return ml + (t + 180) / 360 * pw; }, Y = function (v) { return mt_ + (1 - (v + 1) / 2) * ph; };
+    sx.font = "400 " + 10.5 * dpr + "px " + T.mono; sx.fillStyle = T.muted;
+    [-1, 0, 1].forEach(function (v) { line(sx, ml, Y(v), ml + pw, Y(v), T.line, 1 * dpr); sx.textAlign = "right"; sx.textBaseline = "middle"; sx.fillText(fmt(v, 0), ml - 6 * dpr, Y(v)); });
+    [-180, -90, 0, 90, 180].forEach(function (t) { sx.textAlign = "center"; sx.textBaseline = "top"; sx.fillText(t + "°", X(t), mt_ + ph + 6 * dpr); });
+    sx.strokeStyle = T.ink; sx.lineWidth = 2 * dpr; sx.beginPath();
+    for (var t = -180; t <= 180; t += 1) { var val = (sol.C * Math.cos(t * D2R) + sol.S * Math.sin(t * D2R)) / s2.n; if (t > -180) sx.lineTo(X(t), Y(val)); else sx.moveTo(X(t), Y(val)); }
+    sx.stroke();
+    line(sx, X(s2.th), mt_, X(s2.th), mt_ + ph, T.pa, 1.2 * dpr, [3 * dpr, 4 * dpr]);
+    var bv = sol.agree;
+    dot(sx, X(sol.best), Y(bv), 5 * dpr, T.fit);
+    var cvv = (sol.C * Math.cos(s2.cand * D2R) + sol.S * Math.sin(s2.cand * D2R)) / s2.n;
+    line(sx, X(s2.cand), mt_, X(s2.cand), mt_ + ph, T.fit, 1.5 * dpr);
+    ring(sx, X(s2.cand), Y(cvv), 6 * dpr, T.fit, 2 * dpr);
+
+    $("r2-true").textContent = fmt(s2.th, 1) + "°";
+    $("r2-best").textContent = fmt(sol.best, 1) + "°";
+    $("r2-err").textContent = fmt(wrap180(sol.best - s2.th), 1) + "°";
+    $("r2-gap").textContent = gaps2(s2.cand).toFixed(3);
+    $("r2-gapb").textContent = gaps2(sol.best).toFixed(3);
+    $("r2-agree").textContent = sol.agree.toFixed(3);
+  }
+  function bind2() {
+    function sl(id, key, unit) {
+      var el = $(id), o = $(id + "o");
+      el.addEventListener("input", function () {
+        s2[key] = +el.value; o.textContent = el.value + unit;
+        if (key === "th" || key === "noise") regen2();
+        if (key === "n") regen2();
+        draw2();
+      });
+    }
+    sl("n2", "n", ""); sl("th2", "th", "°"); sl("nz2", "noise", "°"); sl("cd2", "cand", "°");
+    $("best2").addEventListener("click", function () { var b = Math.round(solve2().best); s2.cand = b; $("cd2").value = b; $("cd2o").textContent = b + "°"; draw2(); });
+    $("new2").addEventListener("click", function () { s2.seed++; gen2(); draw2(); });
+    var c = $("c2");
+    function pos(e) { var r = c.getBoundingClientRect(), k = c.width / r.width; return [(e.clientX - r.left) * k, (e.clientY - r.top) * k]; }
+    c.addEventListener("pointerdown", function (e) {
+      if (!geo2) return; var m = pos(e), best = -1, bd = 18 * geo2.dpr;
+      for (var i = 0; i < s2.n; i++) {
+        var a = s2.q[i] * D2R, x = geo2.cx + geo2.R0 * Math.cos(a), y = geo2.cy - geo2.R0 * Math.sin(a), d = Math.hypot(m[0] - x, m[1] - y);
+        if (d < bd) { bd = d; best = i; }
+      }
+      if (best >= 0) { s2.drag = best; c.setPointerCapture(e.pointerId); c.style.cursor = "grabbing"; }
+    });
+    c.addEventListener("pointermove", function (e) {
+      if (s2.drag < 0) return; var m = pos(e);
+      s2.q[s2.drag] = Math.atan2(-(m[1] - geo2.cy), m[0] - geo2.cx) * R2D; draw2();
+    });
+    function up() { s2.drag = -1; c.style.cursor = ""; }
+    c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up);
+  }
+
+  /* ============================================================ 3D instrument */
+  var s3 = { n: 30, cap: 44, ang: 25, tilt: 0, noise: 1.5, outl: 0, ransac: false, guard: true, show: "both", seed: 3, yaw: -38, pitch: 22 };
+  var scene = null;
+  function trueAxis(tilt) { return [0, Math.cos(tilt * D2R), Math.sin(tilt * D2R)]; }
+  function makeScene(o, seed) {
+    var r = mulberry32(seed), axis = trueAxis(o.tilt), Rt = rodrigues(axis, o.ang * D2R), cc = Math.cos(o.cap * D2R);
+    var P = [], Q = [], bad = [];
+    for (var i = 0; i < 80; i++) {
+      var ct = 1 - r() * (1 - cc), st = Math.sqrt(Math.max(0, 1 - ct * ct)), ph = 2 * Math.PI * r();
+      var p = [st * Math.cos(ph), st * Math.sin(ph), ct];
+      var q = mv(Rt, p), sg = o.noise * D2R;
+      q = vnorm([q[0] + sg * gauss(r), q[1] + sg * gauss(r), q[2] + sg * gauss(r)]);
+      var u = r(), ct2 = 1 - r() * (1 - cc), st2 = Math.sqrt(Math.max(0, 1 - ct2 * ct2)), ph2 = 2 * Math.PI * r();
+      var isBad = u < o.outl / 100;
+      if (isBad) q = mv(Rt, [st2 * Math.cos(ph2), st2 * Math.sin(ph2), ct2]);
+      if (i < o.n) { P.push(p); Q.push(q); bad.push(isBad); }
+    }
+    return { P: P, Q: Q, bad: bad, Rt: Rt, axis: axis };
+  }
+  function fitScene(sc, o, rnd) {
+    var all = []; for (var i = 0; i < sc.P.length; i++) all.push(i);
+    var f;
+    if (o.ransac) {
+      var thr = Math.max(0.6, 3 * o.noise) * D2R;
+      f = ransac(sc.P, sc.Q, thr, o.guard, rnd);
+      if (!f) { f = kabsch(sc.P, sc.Q, all, o.guard, rnd); if (f) { f.used = all; f.ransacFailed = true; } }
+    } else { f = kabsch(sc.P, sc.Q, all, o.guard, rnd); if (f) f.used = all; }
+    return f;
+  }
+  function errors(f, sc) {
+    if (!f || f.mirror) return null;
+    var dR = mm(f.R, mt(sc.Rt)), e = axisAngle(dR).ang, aa = axisAngle(f.R);
+    var axErr = aa.ang > 1e-6 ? angBetween(aa.axis, sc.axis) : NaN;
+    return { rot: e * R2D, axis: axErr * R2D, spin: Math.abs(aa.ang - axisAngle(sc.Rt).ang) * R2D, aa: aa };
+  }
+  var fit3 = null;
+  function update3() {
+    scene = makeScene(s3, s3.seed * 104729 + 1);
+    fit3 = fitScene(scene, s3, mulberry32(s3.seed * 31 + 5));
+    draw3(); readout3();
+  }
+  function viewMat() { return mm(rodrigues([1, 0, 0], s3.pitch * D2R), rodrigues([0, 1, 0], s3.yaw * D2R)); }
+  var geo3 = null;
+  function draw3() {
+    var T = tokens(), c = $("c3"), dim = fit(c), ctx = c.getContext("2d"), w = dim.w, h = dim.h, dpr = dim.dpr;
+    ctx.clearRect(0, 0, w, h);
+    var cx = w / 2, cy = h / 2, rad = Math.min(w, h) * 0.36, V = viewMat();
+    geo3 = { dpr: dpr };
+    function pr(X) { var Y = mv(V, X); return [cx + rad * Y[0], cy - rad * Y[1], Y[2]]; }
+    // sphere
+    ctx.fillStyle = T.surface; ctx.beginPath(); ctx.arc(cx, cy, rad, 0, 7); ctx.fill();
+    ring(ctx, cx, cy, rad, T.muted, 1.2 * dpr);
+    function curve(fn, col, lw, dash, backAlpha) {
+      var prev = null;
+      for (var k = 0; k <= 96; k++) {
+        var p = pr(fn(k / 96));
+        if (prev) {
+          var front = (p[2] + prev[2]) / 2 >= 0;
+          ctx.globalAlpha = front ? 1 : backAlpha; line(ctx, prev[0], prev[1], p[0], p[1], col, lw, front ? dash : [2 * dpr, 4 * dpr]);
+        }
+        prev = p;
+      }
+      ctx.globalAlpha = 1;
+    }
+    // graticule about the vertical axis
+    [-60, -30, 0, 30, 60].forEach(function (lat) {
+      var cl = Math.cos(lat * D2R), sl = Math.sin(lat * D2R);
+      curve(function (t) { var a = t * 2 * Math.PI; return [cl * Math.sin(a), sl, cl * Math.cos(a)]; }, T.line, 1 * dpr, null, 0.5);
+    });
+    for (var m = 0; m < 6; m++) {
+      var lon = m * 30 * D2R;
+      curve(function (t) { var a = t * 2 * Math.PI; return [Math.cos(a) * Math.sin(lon), Math.sin(a), Math.cos(a) * Math.cos(lon)]; }, T.line, 1 * dpr, null, 0.5);
+    }
+    // trackable patch boundary (around the camera direction +z)
+    var cc = Math.cos(s3.cap * D2R), ss = Math.sin(s3.cap * D2R);
+    curve(function (t) { var a = t * 2 * Math.PI; return [ss * Math.cos(a), ss * Math.sin(a), cc]; }, T.ui, 1.5 * dpr, [5 * dpr, 4 * dpr], 0.35);
+    // camera direction
+    var cam0 = pr([0, 0, 1]), cam1 = pr([0, 0, 1.55]);
+    line(ctx, cam0[0], cam0[1], cam1[0], cam1[1], T.muted, 1 * dpr, [2 * dpr, 3 * dpr]);
+    ctx.font = "500 " + 11 * dpr + "px " + T.mono; ctx.fillStyle = T.muted; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("to camera", cam1[0], cam1[1] + (cam1[1] > cy ? 10 : -10) * dpr);
+    // axes
+    function axisLine(ax, col, lw, label) {
+      var a = pr([ax[0] * 1.32, ax[1] * 1.32, ax[2] * 1.32]), b = pr([-ax[0] * 1.32, -ax[1] * 1.32, -ax[2] * 1.32]);
+      line(ctx, b[0], b[1], a[0], a[1], col, lw);
+      dot(ctx, a[0], a[1], 3.5 * dpr, col);
+      ctx.fillStyle = col; ctx.textAlign = "left"; ctx.fillText(label, a[0] + 6 * dpr, a[1]);
+    }
+    axisLine(scene.axis, T.pa, 2 * dpr, "true axis");
+    var aa = fit3 && !fit3.mirror ? axisAngle(fit3.R) : null;
+    if (aa && aa.ang > 1e-4) axisLine(aa.axis, T.fit, 2 * dpr, "");
+    // matches, sorted back to front
+    var used = {}; if (fit3) fit3.used.forEach(function (i) { used[i] = true; });
+    var order = scene.P.map(function (p, i) { return i; }).sort(function (a, b) { return mv(V, scene.P[a])[2] - mv(V, scene.P[b])[2]; });
+    var showMatch = s3.show !== "fit", showFit = s3.show !== "match";
+    order.forEach(function (i) {
+      var p = scene.P[i], q = scene.Q[i], pp = pr(p), qq = pr(q), front = pp[2] >= -0.05;
+      ctx.globalAlpha = front ? 1 : 0.35;
+      if (showMatch) {
+        // great-circle arc from p to q
+        var om = angBetween(p, q), so = Math.sin(om), prev = null;
+        ctx.strokeStyle = T.muted; ctx.lineWidth = 1 * dpr; ctx.beginPath();
+        for (var k = 0; k <= 12; k++) {
+          var t = k / 12, a = so > 1e-6 ? Math.sin((1 - t) * om) / so : 1 - t, b = so > 1e-6 ? Math.sin(t * om) / so : t;
+          var X = pr([a * p[0] + b * q[0], a * p[1] + b * q[1], a * p[2] + b * q[2]]);
+          if (k) ctx.lineTo(X[0], X[1]); else ctx.moveTo(X[0], X[1]);
+        }
+        ctx.stroke();
+        dot(ctx, pp[0], pp[1], 3.6 * dpr, T.pa);
+      }
+      if (showFit && fit3) {
+        var rp = pr(mv(fit3.R, p));
+        line(ctx, rp[0], rp[1], qq[0], qq[1], T.err, 2 * dpr);
+        ring(ctx, rp[0], rp[1], 6 * dpr, T.fit, 1.8 * dpr);
+      }
+      dot(ctx, qq[0], qq[1], 3.6 * dpr, T.qb);
+      if (s3.ransac && fit3 && !used[i]) {
+        var e = 5 * dpr; line(ctx, qq[0] - e, qq[1] - e, qq[0] + e, qq[1] + e, T.warn, 2.2 * dpr); line(ctx, qq[0] - e, qq[1] + e, qq[0] + e, qq[1] - e, T.warn, 2.2 * dpr);
+      }
+      ctx.globalAlpha = 1;
+    });
+    if (fit3 && fit3.mirror) {
+      ctx.font = "600 " + 13 * dpr + "px " + T.mono; ctx.fillStyle = T.warn; ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.fillText("R̂ is a mirror image, not a rotation", cx, 10 * dpr);
+    }
+  }
+  function vec(a) { return "(" + a.map(function (x) { return fmt(x, 2); }).join(", ") + ")"; }
+  function readout3() {
+    var aT = axisAngle(scene.Rt);
+    $("r3-true").textContent = s3.ang.toFixed(1) + "° about " + vec(scene.axis);
+    if (!fit3) { ["r3-found", "r3-err", "r3-spin", "r3-axerr", "r3-rms", "r3-used", "r3-det"].forEach(function (id) { $(id).textContent = "—"; }); return; }
+    var e = errors(fit3, scene);
+    var found = $("r3-found");
+    if (fit3.mirror) { found.textContent = "a mirror image"; found.className = "bad"; }
+    else { found.textContent = (e.aa.ang * R2D).toFixed(1) + "° about " + vec(e.aa.axis); found.className = ""; }
+    $("r3-err").textContent = e ? e.rot.toFixed(2) + "°" : "—";
+    $("r3-spin").textContent = e ? e.spin.toFixed(2) + "°" : "—";
+    $("r3-axerr").textContent = e && isFinite(e.axis) ? e.axis.toFixed(1) + "°" : "—";
+    var ss = 0; fit3.used.forEach(function (i) { var r = residual(fit3.R, scene.P[i], scene.Q[i]); ss += r * r; });
+    $("r3-rms").textContent = (Math.sqrt(ss / fit3.used.length) * R2D).toFixed(2) + "°";
+    $("r3-used").textContent = fit3.used.length + " of " + scene.P.length + (fit3.ransacFailed ? " (RANSAC failed)" : "");
+    var det = $("r3-det"); det.textContent = (fit3.d > 0 ? "+1" : "−1") + (fit3.d < 0 ? (s3.guard ? ", guard flipped σ₃" : ", mirror") : "");
+    det.className = fit3.d < 0 && !s3.guard ? "bad" : "";
+    var n = fit3.used.length, H = fit3.H, html = "";
+    for (var i = 0; i < 3; i++) { html += "<tr>"; for (var j = 0; j < 3; j++) html += "<td>" + fmt(H[i][j] / n, 3) + "</td>"; html += "</tr>"; }
+    $("Hmat").innerHTML = html;
+    var sg = fit3.sig, tot = sg[0] + sg[1] + sg[2] || 1, sh = "";
+    for (var k = 0; k < 3; k++) sh += '<div class="sig"><span style="text-align:left">σ' + "₁₂₃"[k] + '</span><div class="bar"><i style="width:' + (100 * sg[k] / sg[0]).toFixed(1) + '%"></i></div><span>' + (sg[k] / n).toFixed(3) + "</span></div>";
+    $("sigs").innerHTML = sh;
+  }
+  function trials() {
+    var errs = [], axs = [], spins = [], mir = 0, N = 500;
+    for (var t = 0; t < N; t++) {
+      var sc = makeScene(s3, 900001 + t * 7717 + s3.seed * 13), f = fitScene(sc, s3, mulberry32(t * 97 + 3));
+      if (!f) continue;
+      if (f.mirror) { mir++; continue; }
+      var e = errors(f, sc); errs.push(e.rot); spins.push(e.spin); if (isFinite(e.axis)) axs.push(e.axis);
+    }
+    function q(a, p) { if (!a.length) return NaN; a = a.slice().sort(function (x, y) { return x - y; }); return a[Math.min(a.length - 1, Math.floor(p * a.length))]; }
+    var m = q(errs, 0.5), sp = q(spins, 0.5), ax = q(axs, 0.5);
+    $("t-med").textContent = isFinite(m) ? m.toFixed(2) + "°" : "—";
+    $("t-spin").textContent = isFinite(sp) ? sp.toFixed(2) + "°" : "—";
+    $("t-ax").textContent = isFinite(ax) ? ax.toFixed(1) + "°" : "—";
+    $("t-mir").textContent = mir + " of " + N;
+    $("trialmsg").textContent = s3.n + " pairs, " + s3.cap + "° patch, " + s3.ang + "° about tilt " + s3.tilt + "°, " + s3.noise + "° noise, " + s3.outl + "% wrong" + (s3.ransac ? ", RANSAC" : "") + (s3.guard ? "" : ", no guard");
+  }
+  function clearTrials() { ["t-med", "t-spin", "t-ax", "t-mir"].forEach(function (id) { $(id).textContent = "—"; }); $("trialmsg").textContent = "Settings changed. Run again to update."; }
+  function bind3() {
+    function sl(id, key, unit) {
+      var el = $(id), o = $(id + "o");
+      el.addEventListener("input", function () { s3[key] = +el.value; o.textContent = el.value + unit; update3(); clearTrials(); });
+    }
+    sl("n3", "n", ""); sl("cap3", "cap", "°"); sl("ang3", "ang", "°"); sl("tilt3", "tilt", "°"); sl("nz3", "noise", "°"); sl("out3", "outl", "%");
+    $("ransac3").addEventListener("change", function (e) { s3.ransac = e.target.checked; update3(); clearTrials(); });
+    $("guard3").addEventListener("change", function (e) { s3.guard = e.target.checked; update3(); clearTrials(); });
+    $("new3").addEventListener("click", function () { s3.seed++; update3(); });
+    $("cam3").addEventListener("click", function () { s3.yaw = 0; s3.pitch = 0; draw3(); });
+    $("side3").addEventListener("click", function () { s3.yaw = -38; s3.pitch = 22; draw3(); });
+    $("trial3").addEventListener("click", function () { $("trialmsg").textContent = "Running…"; setTimeout(trials, 20); });
+    document.querySelectorAll('input[name="show3"]').forEach(function (r) { r.addEventListener("change", function () { s3.show = r.value; draw3(); }); });
+    var c = $("c3"), last = null;
+    c.addEventListener("pointerdown", function (e) { last = [e.clientX, e.clientY]; c.setPointerCapture(e.pointerId); c.style.cursor = "grabbing"; });
+    c.addEventListener("pointermove", function (e) {
+      if (!last) return;
+      s3.yaw += (e.clientX - last[0]) * 0.5; s3.pitch = Math.max(-89, Math.min(89, s3.pitch + (e.clientY - last[1]) * 0.5));
+      last = [e.clientX, e.clientY]; draw3();
+    });
+    function up() { last = null; c.style.cursor = ""; }
+    c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up);
+  }
+
+  /* ------------------------------------------------------------ boot */
+  function redrawAll() { draw2(); if (scene) draw3(); }
+  bind2(); bind3(); gen2(); draw2(); update3();
+  if (window.ResizeObserver) new ResizeObserver(function () { redrawAll(); }).observe(document.querySelector(".wrap"));
+  if (window.matchMedia) { var mq = window.matchMedia("(prefers-color-scheme: dark)"); if (mq.addEventListener) mq.addEventListener("change", redrawAll); }
+  new MutationObserver(redrawAll).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  window.__kabsch = { kabsch: kabsch, svd3: svd3, rodrigues: rodrigues, axisAngle: axisAngle, mm: mm, mt: mt };
+})();
+</script>
