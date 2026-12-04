@@ -2,7 +2,7 @@
 
 CombinedSegmenter chains the methods:
   1. Candidates: Hough + edge chains (RansacSegmenter), plus ellipses from
-     colour maps: Earth blue/cloud prior, colour clusters, optional prior.
+     colour maps: Earth blue/cloud prior, colour clusters.
   2. Select: colour contrast + colour distinctness + edge support; candidates
      inside a comparably scoring larger one are dropped (patches on the AO).
   3. Refine the winner with RANSAC.
@@ -60,8 +60,6 @@ class CombinedSegmenter:
         if self.use_blue_prior:
             blue = self.colour.blue(data)
             maps += [blue, self.colour.cloud(data, blue)]
-        if data.prior is not None:
-            maps.append(data.prior)
         region_maps = maps + (self.colour.clusters(data) if self.use_clusters else [])
         self.ransac.hough(data)                       # build the shared cache before threading
         jobs = [lambda r: self.ransac.candidates(data, r)]
@@ -79,8 +77,7 @@ class CombinedSegmenter:
             p = self.adaptive.probability(data, best, rng, threaded)
             if p is None:
                 break
-            new_maps = [p] + ([data.prior] if data.prior is not None else [])
-            jobs = [lambda r, m=m: self.colour.candidates(m, data, self.ransac, r) for m in new_maps]
+            jobs = [lambda r: self.colour.candidates(p, data, self.ransac, r)]
             cands = [best] + self.ransac.hough(data) + run_jobs(jobs, rng, threaded)
             cands = [e for e in cands if self.ransac.plausible(e, shape)]
             new = self.select(cands, maps + [p], data, emap)
@@ -230,16 +227,15 @@ SEGMENTER = make_segmenter()             # <- swap here
 
 
 def segment(img: np.ndarray, seed: int = 0, return_ellipse: bool = False,
-            prior: np.ndarray | None = None, colour_prior=None, threaded: bool = True):
+            colour_prior=None, threaded: bool = True):
     """img: HxWx3 BGR uint8 (or HxW grey).
     Returns HxW uint8 mask (255 = AO, 0 = background), same size as img.
     If return_ellipse: returns (mask, ellipse) where ellipse is
     ((cx, cy), (w, h), angle) in img pixels, or None if not found.
-    prior: optional HxW [0,1] map of where the AO is likely (e.g. motion prior).
     colour_prior: accepted and ignored.
     threaded: multi-thread independent stages (identical output, faster on multi-core)."""
     H, W = img.shape[:2]
-    data = preprocess(img, prior)
+    data = preprocess(img)
     mask = SEGMENTER.segment(data, threaded=threaded)
     mask = cv2.resize(mask, (W, H), interpolation=cv2.INTER_NEAREST)
     if not return_ellipse:

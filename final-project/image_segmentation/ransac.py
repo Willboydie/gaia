@@ -6,6 +6,9 @@ import cv2
 import numpy as np
 
 class Ellipse:
+    """
+    Helper class for ellipse geometry logic
+    """
     @staticmethod
     def fill(ell, shape, scale: float = 1.0) -> np.ndarray:
         """Boolean HxW mask of the ellipse (optionally scaled about its centre)."""
@@ -156,31 +159,61 @@ class RansacSegmenter:
     def segment(self, data) -> np.ndarray:
         """uint8 mask (0/255) at working resolution; ellipse in self.last_ellipse."""
         rng = np.random.default_rng(self.seed)
+
+        # find candidate AOs
         cands = self.candidates(data, rng)
         self.last_ellipse = None
-        if not cands:
-            return np.zeros(data.L.shape, np.uint8)
+
+        # fallback for if no candidates were found
+        if not cands: return np.zeros(data.L.shape, np.uint8)
+
+        # find the best candidate
         emap = EdgeMap(data)
         best = max(cands, key=emap.support)
         self.last_ellipse = self.refine(data, best, rng)
+
+        # return the ellipse
         return (Ellipse.fill(self.last_ellipse, data.L.shape, self.scale)
                 & data.valid).astype(np.uint8) * 255
 
     # ------------------------------------------------------------ candidates
-    def candidates(self, data, rng=None) -> list:
+    def candidates(self, data, rng=None, criteria="combined") -> list:
         rng = rng if rng is not None else np.random.default_rng(self.seed)
-        cands = self.hough(data) + self.chains(data, rng)
+
+        # find candidates based on criteria methods
+        if criteria == "combined":
+            criteria = [
+                self.hough, # useful for finding partially occluded AOs
+                self.chains # allows elipses to be found too
+                ]
+        elif criteria == "hough":
+            criteria = [self.hough]
+        elif criteria == "RANSAC":
+            criteria = [self.chains]
+
+        cands = [cand for criterion in criteria for cand in criterion(data, rng)]
         return [e for e in cands if self.plausible(e, data.L.shape)]
 
-    def hough(self, data) -> list:
+    def hough(self, data, rng) -> list:
         """Circles from Hough (gradient-direction voting) -> ellipses (cached per image)."""
+        # prevent hough from running multiple times on the same image by caching the data
         if getattr(data, "_hough", None) is not None:
             return list(data._hough)
+
+        # run the hough circle transform
         H, W = data.contrast.shape
-        c = cv2.HoughCircles(cv2.GaussianBlur(data.contrast, (0, 0), 2), cv2.HOUGH_GRADIENT_ALT,
-                             1.5, 0.1 * min(H, W), param1=150, param2=self.hough_param2,
-                             minRadius=int(self.min_r * min(H, W)),
-                             maxRadius=int(self.max_r * min(H, W)))
+        c = cv2.HoughCircles(cv2.GaussianBlur(
+            data.contrast,
+            (0, 0), 2),
+            cv2.HOUGH_GRADIENT_ALT,
+            1.5, 0.1 * min(H, W),
+            param1=150,
+            param2=self.hough_param2,
+            minRadius=int(self.min_r * min(H, W)),
+            maxRadius=int(self.max_r * min(H, W))
+            )
+
+        # save the data
         data._hough = [] if c is None else [Ellipse.from_circle(*xyr) for xyr in c[0][:self.n_hough]]
         return list(data._hough)
 
@@ -188,18 +221,32 @@ class RansacSegmenter:
         """The AO outline is usually one of the longest smooth curves: robust
         ellipse fits to the longest connected edge chains."""
         H, W = data.edges.shape
+
+        # fill gaps in the edge detection (as canny edge detection can leave 1-pixel gaps)
         e = cv2.morphologyEx(data.edges, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+
+        # group edge pixels into chains (including pixels touching at a corner)
         n, lab, stats, _ = cv2.connectedComponentsWithStats(e, connectivity=8)
+
         out = []
+
+        # take the 15 longest chains
         for i in 1 + np.argsort(stats[1:, cv2.CC_STAT_AREA])[::-1][:self.n_chains]:
+            # skip chains which are too short or too flat for an elipse to fit inside
             bw, bh = stats[i, cv2.CC_STAT_WIDTH], stats[i, cv2.CC_STAT_HEIGHT]
             if (stats[i, cv2.CC_STAT_AREA] < self.chain_min * min(H, W)
                     or min(bw, bh) < self.min_r * min(H, W)):
-                continue                                  # too short / near-straight
+                continue # skip too short or near-straight
+
+            # get the points in the chain
             ys, xs = np.nonzero(lab == i)
             pts = np.column_stack([xs, ys]).astype(np.float32)
+
+            # subsample 1500 points for efficiency
             if len(pts) > 1500:
                 pts = pts[rng.choice(len(pts), 1500, replace=False)]
+
+            # apply RANSAC to find the correct elipse
             ell = self.fit(pts, (H, W), rng, tol=0.02, iters=80)
             if ell is not None:
                 out.append(ell)
@@ -214,30 +261,58 @@ class RansacSegmenter:
         ref + band: only accept sizes within band x size(ref).
 
         All hypotheses are generated and scored at once (vectorised): each is
-        the conic through 5 random points (non-ellipses are discarded)."""
+        the conic through 5 random points (non-ellipses are discarded).
+
+        pts: the data to fit to
+        shape: (H, W) of the working image
+        iters: number of RANSAC iterations
+        tol: a point agrees with an ellipse if it is within 2% of the radius
+        """
+        # set default values
         tol = self.tol if tol is None else tol
         iters = self.iters if iters is None else iters
+
+        # a fit is meaningless below around 20 points
         if len(pts) < 20:
             return None
+
+        # enforce correct datatype
         pts = np.asarray(pts, np.float64)
-        sub = (pts if len(pts) <= self.max_score_pts            # score hypotheses on a subset,
-               else pts[rng.choice(len(pts), self.max_score_pts, replace=False)])   # polish on all
-        hyp = self._hypotheses(sub, iters, rng)                  # (M, 5): cx, cy, a, b, theta
+
+        # random subset for making guesses (smaller for efficiency)
+        sub = (pts if len(pts) <= self.max_score_pts                                # safety catch for if pts is too small
+               else pts[rng.choice(len(pts), self.max_score_pts, replace=False)])   # otherwisem randomly subsample
+
+        # generate guesses
+        hyp = self._hypotheses(sub, iters, rng)
         if len(hyp) == 0:
             return None
         cx, cy, A, B, T = hyp.T
-        # plausibility (vectorised version of Ellipse.plausible)
+
+        # throw out implausible guesses
         H, W = shape
         lo, hi = np.minimum(A, B), np.maximum(A, B)
-        ok = ((lo >= self.min_r * min(H, W)) & (hi <= 3.0 * max(H, W)) & (hi / lo <= self.max_aspect)
-              & (cx >= -W) & (cx <= 2 * W) & (cy >= -H) & (cy <= 2 * H))
+        ok = (
+            (lo >= self.min_r * min(H, W))& # short semi-axis at least of 5% of the short side of the image
+            (hi <= 3.0 * max(H, W))&        # long semi-axis at most 3x the long side of the image
+            (hi / lo <= self.max_aspect)&   # at most 1.7x longer than wide
+            (cx >= -W) &                    # centre no further left than one image-width off-screen
+            (cx <= 2 * W) &                 # centre no further right than one image-width off-screen
+            (cy >= -H) &                    # centre no more than one image-height above the screen
+            (cy <= 2 * H)                   # centre no more than one image-height below screen
+            )
+
+        # throw out guesses that are too far from a previous guess (if one is provided)
         if ref is not None:
             ratio = (A + B) / 2 / Ellipse.radius(ref)
             ok &= (ratio >= band[0]) & (ratio <= band[1])
+
+        # throw out guesses, and fail if no more guesses remain
         cx, cy, A, B, T = cx[ok], cy[ok], A[ok], B[ok], T[ok]
         if len(cx) == 0:
             return None
-        # distance of every point to every hypothesis (M, P), and inliers
+        
+        # score guesses
         dx, dy = sub[None, :, 0] - cx[:, None], sub[None, :, 1] - cy[:, None]
         c, s_ = np.cos(T)[:, None], np.sin(T)[:, None]
         x, y = dx * c + dy * s_, -dx * s_ + dy * c
@@ -245,23 +320,31 @@ class RansacSegmenter:
         dist = np.abs(rr - 1.0) * np.minimum(A, B)[:, None]
         inl = dist < np.maximum(1.5, tol * (A + B) / 2)[:, None]
         n_inl = inl.sum(1)
-        # angular coverage: number of 180 bins (around each centre) holding an inlier
         bins = ((np.arctan2(dy, dx) + np.pi) / (2 * np.pi) * 180).astype(np.int64) % 180
         hit = np.zeros((len(cx), 180), bool)
         rows = np.broadcast_to(np.arange(len(cx))[:, None], bins.shape)
         hit[rows[inl], bins[inl]] = True
         cov = np.where(n_inl >= 5, hit.sum(1), -1)
+
+        # fail if there are no valid guesses
         if cov.max() < 0:
             return None
+
+        # choose the winner
         near = np.nonzero(cov >= self.keep * cov.max())[0]
         i = near[np.argmax((A * B)[near])]                     # largest of the near-best
         e = ((float(cx[i]), float(cy[i])), (float(2 * A[i]), float(2 * B[i])), float(np.degrees(T[i])))
+        
+        # polish the results with least-squares
         pts32 = pts.astype(np.float32)
-        for _ in range(2):                                     # least-squares polish on inliers
+        for _ in range(2):
+            # least-squares ellipse through every inlier (more accurate than through just 5 points)
             inl_all = pts32[Ellipse.dist(pts32, e) < max(1.5, tol * Ellipse.radius(e))]
             if len(inl_all) < 5:
                 break
             new = cv2.fitEllipse(inl_all)
+
+            # if the refit has become implausible, keep the original one
             if not self.plausible(new, shape):
                 break
             e = new

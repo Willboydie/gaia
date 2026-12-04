@@ -166,7 +166,7 @@ def features(data, l_weight: float) -> np.ndarray:
 def _sample(X, n, rng):
     return X[rng.choice(len(X), min(n, len(X)), replace=False)]
 
-
+# Stand-alone colour segmenter, fitting one GMM to the whole image's colours in an attempt to find the AO
 class GMMSegmenter:
     def __init__(self, K=6, t=0.5, smooth=0.01, max_merge=2, max_pixels=5000,
                  l_weight=0.3, seed=42):
@@ -243,7 +243,7 @@ class GMMSegmenter:
         pts = c[:, 0, :]
         return roundness * (1 - edge[pts[:, 1], pts[:, 0]].mean())
 
-
+# Fits one GMM to the inside of the ellipse, another to the outside
 class AdaptiveGMM:
     """Learn THIS image's AO / background colours from a first estimate."""
 

@@ -1,3 +1,17 @@
+# Pipeline Structure
+## Preprocess
+1. Downscale
+2. 
+## Candidates
+1. **RANSAC** is used to fit an elipse to the AO \
+    a. Close gaps in edge detection \
+    b. Remove unlikely edges e.g. chains that are too long or short \
+    c. Convert the chains into points \
+    d. Limit the points and use RANSAC to fit ellipses to them
+    e. Remove poor candidates and score each candidate
+    f. Refit on larger set of points
+2. **Hough circle transform** is also used, as it can be useful when the boundary of the AO is broken
+3. Given the ellipse, a **GMM** model is fitted both to the inside and the outside of the ellipse, to refine the results based on colour.
 # Tests
 
 Run everything from the project root.
