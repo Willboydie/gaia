@@ -35,20 +35,30 @@ class ColourCues:
 
     def __init__(self, blue_h=(90, 130), s_min=60, v_min=40, white_s_max=50,
                  white_v_min=140, cloud_sigma=0.03, cloud_min_blue=0.15,
-                 n_clusters=6, l_weight=0.5, cluster_step=3, cluster_attempts=2, seed=0):
+                 n_clusters=6, l_weight=0.5, cluster_step=3, cluster_attempts=2, t=0.5, seed=0):
+        """t: probability threshold of the standalone segment() (ROC knob)."""
         self.blue_h, self.s_min, self.v_min = blue_h, s_min, v_min
         self.white_s_max, self.white_v_min = white_s_max, white_v_min
         self.cloud_sigma, self.cloud_min_blue = cloud_sigma, cloud_min_blue
         self.n_clusters, self.l_weight, self.seed = n_clusters, l_weight, seed
         self.cluster_step, self.cluster_attempts = cluster_step, cluster_attempts
+        self.t = t
 
     # ------------------------------------------------------------ standalone
     def segment(self, data) -> np.ndarray:
         """Colour-only baseline: blue + cloud pixels -> cleaned largest blob."""
-        m = self._clean((self.cloud(data, self.blue(data)) > 0.5).astype(np.uint8))
+        return self.from_probability(self.probability(data), self.t)
+
+    def probability(self, data) -> np.ndarray:
+        """P(AO) from the hand-made prior: blue pixels + clouds next to blue."""
+        return self.cloud(data, self.blue(data))
+
+    def from_probability(self, p, t) -> np.ndarray:
+        """Threshold at t, clean, keep the largest blob (filled)."""
+        m = self._clean((p > t).astype(np.uint8))
         n, lab, stats, _ = cv2.connectedComponentsWithStats(m)
         if n <= 1:
-            return np.zeros(data.L.shape, np.uint8)
+            return np.zeros(p.shape, np.uint8)
         blob = (lab == 1 + np.argmax(stats[1:, cv2.CC_STAT_AREA])).astype(np.uint8)
         cnts, _ = cv2.findContours(blob, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
         cv2.drawContours(blob, cnts, -1, 1, -1)
@@ -165,12 +175,15 @@ class GMMSegmenter:
 
     def segment(self, data) -> np.ndarray:
         """uint8 mask (0/255) at working resolution. t = ROC parameter."""
-        p, ao_blob = self.probability(data)
+        return self.from_probability(*self.probability(data), self.t)
+
+    def from_probability(self, p, ao_blob, t) -> np.ndarray:
+        """Threshold P(AO) at t; keep the component overlapping the chosen AO region."""
         if ao_blob is None:
-            return np.zeros(data.L.shape, np.uint8)
-        n, labels = cv2.connectedComponents((p > self.t).astype(np.uint8))
+            return np.zeros(p.shape, np.uint8)
+        n, labels = cv2.connectedComponents((p > t).astype(np.uint8))
         if n <= 1:
-            return np.zeros(data.L.shape, np.uint8)
+            return np.zeros(p.shape, np.uint8)
         overlap = np.bincount(labels.ravel(), weights=ao_blob.ravel())[1:]
         return self._fill(labels == 1 + overlap.argmax()) * 255
 

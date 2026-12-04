@@ -141,13 +141,15 @@ class RansacSegmenter:
     def __init__(self, iters=300, tol=0.01, keep=0.95, band=(0.85, 1.2),
                  polish_band=(0.95, 1.05), radial_cos=0.8, hough_param2=0.5,
                  n_hough=8, n_chains=15, chain_min=0.3, min_r=0.05, max_r=0.6,
-                 max_aspect=1.7, max_score_pts=800, seed=0):
+                 max_aspect=1.7, max_score_pts=800, scale=1.0, seed=0):
+        """scale: output mask = the found ellipse grown/shrunk by this (ROC knob)."""
         self.iters, self.tol, self.keep = iters, tol, keep
         self.band, self.polish_band, self.radial_cos = band, polish_band, radial_cos
         self.hough_param2, self.n_hough = hough_param2, n_hough
         self.n_chains, self.chain_min = n_chains, chain_min
         self.min_r, self.max_r, self.max_aspect, self.seed = min_r, max_r, max_aspect, seed
         self.max_score_pts = max_score_pts   # hypotheses are scored on a random subset (speed)
+        self.scale = scale
         self.last_ellipse = None
 
     # ------------------------------------------------------------ standalone
@@ -161,7 +163,8 @@ class RansacSegmenter:
         emap = EdgeMap(data)
         best = max(cands, key=emap.support)
         self.last_ellipse = self.refine(data, best, rng)
-        return (Ellipse.fill(self.last_ellipse, data.L.shape) & data.valid).astype(np.uint8) * 255
+        return (Ellipse.fill(self.last_ellipse, data.L.shape, self.scale)
+                & data.valid).astype(np.uint8) * 255
 
     # ------------------------------------------------------------ candidates
     def candidates(self, data, rng=None) -> list:

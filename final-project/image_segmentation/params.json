@@ -1,0 +1,9 @@
+{
+  "metric": "j",
+  "score": 0.818742,
+  "params": {
+    "scale": 1.05,
+    "band": 0.14
+  },
+  "run": "results/run_20261203_214247"
+}

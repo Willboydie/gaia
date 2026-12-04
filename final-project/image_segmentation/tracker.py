@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import cv2
 import numpy as np
 
-from .main import CombinedSegmenter
+from .main import make_segmenter
 from .preprocessing import Preprocessor
 from .ransac import EdgeMap, Ellipse, RansacSegmenter
 
@@ -69,7 +69,7 @@ class AOTracker:
         redetect_every  also re-detect every N frames (0 = only when lost)
         retry_every     when nothing is found, retry detection every N frames
         """
-        self.detector = detector or CombinedSegmenter(seed=seed)
+        self.detector = detector or make_segmenter(seed)   # tuned params if params.json exists
         self.pre = Preprocessor(max_side=max_side)
         self.max_side, self.roi_margin = max_side, roi_margin
         if method not in ("profile", "ransac") or model not in ("shift", "similarity", "ellipse"):
