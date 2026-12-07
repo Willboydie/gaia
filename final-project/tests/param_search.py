@@ -1,6 +1,6 @@
 """Grid search over two parameters of the combined method (task 1d).
 
-    python tests/param_search.py                                  # scale x band, Youden's J
+    python tests/param_search.py                                  # scale x gmm_t, Youden's J
     python tests/param_search.py --n 25 --metric iou
     python tests/param_search.py --x scale=0.85:1.15:7 --y w_edge=0.5,1,1.5,2
     python tests/param_search.py --illustrate my_photo.jpg dataset/Dataset_25/Hard/images/000123.png
@@ -229,7 +229,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dataset", default=DEFAULT_DATASET)
     ap.add_argument("--x", default="scale=0.85:1.15:7", help="name=lo:hi:n or name=v1,v2,..")
-    ap.add_argument("--y", default="band=0.02:0.2:7")
+    ap.add_argument("--y", default="gmm_t=0.2:0.8:7")
     ap.add_argument("--metric", choices=list(NAMES), default="j")
     ap.add_argument("--groups", nargs="+", help="e.g. Easy Hard (default: all)")
     ap.add_argument("--n", type=int, default=0, help="random n images per difficulty (0 = all)")

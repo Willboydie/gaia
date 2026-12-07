@@ -20,7 +20,8 @@ Panels: image | overlay (green = correct, red = missed, blue = false positive) |
 
 ROC: each method has ONE swept parameter (everything else fixed at its default),
 the one that most directly trades false positives against false negatives:
-    combined variants, ransac   scale   final ellipse grown / shrunk about its centre
+    combined variants, ransac,  scale   final ellipse grown / shrunk about its centre
+    geometric
     colour                      s_min   min saturation of an "Earth blue" pixel (hard rule)
     gmm                         t       threshold on the GMM's P(AO) map
     grabcut                     margin  size of the initial "probably AO" rectangle
@@ -128,6 +129,27 @@ class Ransac:
         return (Ellipse.fill(self.seg.last_ellipse, data.L.shape, v) & data.valid).astype(np.uint8) * 255
 
 
+class Geometric:
+    """Report's 'geometric' method: Hough + RANSAC ellipse, then GrabCut boundary."""
+    param, values = "scale", SCALES
+
+    def __init__(self, **kw):
+        self.seg, self.gc = RansacSegmenter(**kw), GrabCutRefiner()
+        self.default = 1.0
+
+    def run(self, data):
+        return self.sweep(data, self.default, fresh=True)
+
+    def sweep(self, data, v, fresh=False):
+        if fresh:
+            self.seg.segment(data)                 # finds self.seg.last_ellipse
+        ell = self.seg.last_ellipse
+        if ell is None:
+            return np.zeros(data.L.shape, np.uint8)
+        (c, (w, h), a) = ell
+        return self.gc.refine(data, (c, (w * v, h * v), a)).astype(np.uint8) * 255
+
+
 class Colour:
     # the hand-made prior is a hard (0/1) rule, so a probability threshold does
     # nothing; its key knob is the minimum saturation for a pixel to count as "blue"
@@ -186,6 +208,7 @@ METHODS = {
     "no-blue-prior": ("combined, without the hand-made blue/cloud prior",
                       lambda: Combined(use_blue_prior=False)),
     "ransac":        ("edges only: Hough + edge-chain RANSAC ellipse", lambda: Ransac()),
+    "geometric":     ("ransac + GrabCut boundary (report's geometric method)", lambda: Geometric()),
     "colour":        ("colour only: hand-made blue/cloud prior, largest blob", lambda: Colour()),
     "gmm":           ("colour only: unsupervised GMM clusters", lambda: GMM()),
     "grabcut":       ("GrabCut from a central rectangle (baseline)", lambda: GrabCut()),
@@ -245,11 +268,22 @@ def panel(img, pred, gt, title, max_w=1800):
 
 
 def label(out, title, max_w=1800):
+    """Title in a black box at the top left; text scales with the image width."""
     if out.shape[1] > max_w:
         out = cv2.resize(out, None, fx=max_w / out.shape[1], fy=max_w / out.shape[1],
                          interpolation=cv2.INTER_AREA)
-    cv2.rectangle(out, (0, 0), (min(out.shape[1], 11 * len(title)), 28), (0, 0, 0), -1)
-    cv2.putText(out, title, (6, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA)
+    if not title:
+        return out
+    font, scale = cv2.FONT_HERSHEY_SIMPLEX, max(0.6, out.shape[1] / 900)
+    th = max(1, round(scale * 1.6))
+    (w, h), base = cv2.getTextSize(title, font, scale, th)
+    while w > out.shape[1] - 12 and scale > 0.4:          # shrink only if it would not fit
+        scale *= 0.9
+        th = max(1, round(scale * 1.6))
+        (w, h), base = cv2.getTextSize(title, font, scale, th)
+    pad = max(4, h // 3)
+    cv2.rectangle(out, (0, 0), (w + 2 * pad, h + base + 2 * pad), (0, 0, 0), -1)
+    cv2.putText(out, title, (pad, pad + h), font, scale, (255, 255, 255), th, cv2.LINE_AA)
     return out
 
 
@@ -290,7 +324,8 @@ def evaluate(method, pairs, out_dir, threshold=0.8, n_best=5, roc=True, tag=""):
     -> (rows, roc_counts {value: [TP, FP, FN, TN]}, roc_ious {value: [IoU per image]})"""
     m_obj = METHODS[method][1]()
     first = cv2.imread(str(next(iter(pairs.values()))[0][0]))
-    m_obj.run(preprocess(first))                   # warm-up (imports, caches): not timed
+    pre = getattr(m_obj, "pre", preprocess)
+    m_obj.run(pre(first))                          # warm-up (imports, caches): not timed
     rows, best = [], []                            # best = min-heap of (iou, i, ...)
     roc_c = {v: np.zeros(4, np.int64) for v in m_obj.values} if roc else {}
     roc_iou = {v: [] for v in roc_c}
@@ -302,7 +337,7 @@ def evaluate(method, pairs, out_dir, threshold=0.8, n_best=5, roc=True, tag=""):
         for img_p, mask_p in items:
             img, gt = read_pair(img_p, mask_p)
             t = time.perf_counter()
-            data = preprocess(img)                 # same steps as segment(img)
+            data = pre(img)                        # same steps as segment(img)
             pred = full_res(m_obj.run(data), img)
             ms = 1000 * (time.perf_counter() - t)
             m = metrics(pred, gt)
@@ -462,16 +497,25 @@ def plots(rows, methods, out_dir, threshold, roc=None):
                 for v, (t_, f_, _) in zip(vals, r):
                     ax.annotate(f"{v:g}", (f_, t_), fontsize=6, color=col[m],
                                 xytext=(3, -8), textcoords="offset points")
-        ax.plot([0, 1], [0, 1], ":", color="grey", lw=1)
+        ax.plot([0, 1], [0, 1], ":", color="grey", lw=1, label="random guess")
         ax.set(xlabel="false positive rate", ylabel="true positive rate")
         ax.grid(alpha=0.3)
         if zoom:
-            ax.set(xlim=(0, 0.1), ylim=(0.5, 1.0), title="zoom (labels = parameter value)")
+            key = [rates(cs[max(cs, key=lambda v: rates(cs[v])[2])])[0] for _, _, cs, _ in roc.values()]
+            key += [rates(cs[d])[0] for _, d, cs, _ in roc.values() if d in cs]
+            ax.set(xlim=(0, 0.1), ylim=(max(0.0, min(key) - 0.08), 1.0),
+                   title="zoom (labels = parameter value)")
         else:
-            ax.set(xlim=(0, 1), ylim=(0, 1.01),
-                   title="ROC per method (o = default, * = max Youden's J)")
-            ax.legend(fontsize=7, loc="lower right")
-    fig.tight_layout()
+            ax.set(xlim=(0, 1), ylim=(0, 1.01), title="ROC per method")
+    # one shared key below both panels: methods (+ AUC), then the marker meanings
+    from matplotlib.lines import Line2D
+    handles, labels = axes[0].get_legend_handles_labels()
+    handles += [Line2D([], [], ls="", marker="o", mfc="none", mec="k", ms=10, mew=1.5),
+                Line2D([], [], ls="", marker="*", color="grey", mec="k", ms=12)]
+    labels += ["default parameter value", "max Youden's J (TPR - FPR)"]
+    fig.tight_layout(rect=(0, 0.14, 1, 1))
+    fig.legend(handles, labels, loc="lower center", ncol=min(3, len(handles)),
+               fontsize=10, frameon=False)
     fig.savefig(out / "roc_curves.png", dpi=130)
     plt.close(fig)
 

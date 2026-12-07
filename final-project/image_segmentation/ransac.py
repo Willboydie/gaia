@@ -194,7 +194,7 @@ class RansacSegmenter:
         cands = [cand for criterion in criteria for cand in criterion(data, rng)]
         return [e for e in cands if self.plausible(e, data.L.shape)]
 
-    def hough(self, data, rng) -> list:
+    def hough(self, data, rng=None) -> list:
         """Circles from Hough (gradient-direction voting) -> ellipses (cached per image)."""
         # prevent hough from running multiple times on the same image by caching the data
         if getattr(data, "_hough", None) is not None:

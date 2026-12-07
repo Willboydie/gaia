@@ -123,12 +123,12 @@ class ColourCues:
         return float(np.sqrt(max(0.0, 1.0 - bc)))
 
     # ------------------------------------------------------------ candidates
-    def candidates(self, prob, data, ransac, rng, min_r=0.05) -> list:
+    def candidates(self, prob, data, ransac, rng, min_r=0.05, thresh=0.5) -> list:
         """Ellipses from the 2 largest blobs of a probability map:
         (a) RANSAC through the VISIBLE part of the outline (handles cut-off AOs),
         (b) hull ellipse + enclosing circle if the blob is fully in view."""
         H, W = prob.shape
-        m = self._clean((prob > 0.5).astype(np.uint8))
+        m = self._clean((prob > thresh).astype(np.uint8))
         n, lab, stats, _ = cv2.connectedComponentsWithStats(m)
         out = []
         for i in 1 + np.argsort(stats[1:, cv2.CC_STAT_AREA])[::-1][:2]:
@@ -166,7 +166,7 @@ def features(data, l_weight: float) -> np.ndarray:
 def _sample(X, n, rng):
     return X[rng.choice(len(X), min(n, len(X)), replace=False)]
 
-# Stand-alone colour segmenter, fitting one GMM to the whole image's colours in an attempt to find the AO
+
 class GMMSegmenter:
     def __init__(self, K=6, t=0.5, smooth=0.01, max_merge=2, max_pixels=5000,
                  l_weight=0.3, seed=42):
@@ -243,15 +243,17 @@ class GMMSegmenter:
         pts = c[:, 0, :]
         return roundness * (1 - edge[pts[:, 1], pts[:, 0]].mean())
 
-# Fits one GMM to the inside of the ellipse, another to the outside
+
 class AdaptiveGMM:
     """Learn THIS image's AO / background colours from a first estimate."""
 
     def __init__(self, k_fg=4, k_bg=6, fg_scale=0.85, bg_scale=1.15, max_pixels=3000,
-                 l_weight=0.5, reg=4.0, stride=2, max_iter=10, seed=0):
+                 l_weight=0.5, reg=4.0, stride=2, max_iter=10, t=0.5, seed=0):
         """stride: probability is evaluated on every stride-th pixel, then upsampled.
-        max_iter: EM iterations per GMM fit."""
-        self.stride, self.max_iter = stride, max_iter
+        max_iter: EM iterations per GMM fit.
+        t: threshold on the learned P(AO) map when turning it into colour blobs
+           (candidates) - the same role as the standalone GMM's threshold."""
+        self.stride, self.max_iter, self.t = stride, max_iter, t
         self.k_fg, self.k_bg, self.fg_scale, self.bg_scale = k_fg, k_bg, fg_scale, bg_scale
         self.max_pixels, self.l_weight, self.reg, self.seed = max_pixels, l_weight, reg, seed
 

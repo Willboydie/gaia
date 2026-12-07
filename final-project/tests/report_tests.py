@@ -1,19 +1,19 @@
-"""Everything for tasks 1c + 1d in one go.
+"""Task 1d: parameter search for the COMBINED method only, then its final evaluation.
 
-    python tests/report_tests.py --illustrate my_photo.jpg dataset/Dataset_25/Hard/images/000123.png
-    python tests/report_tests.py --n 5 --illustrate ...          # quick check first
-    python tests/report_tests.py                                  # no photo yet: fine
+    python tests/report_tests.py                                  # the full run
+    python tests/report_tests.py --n 5 --no-apply                 # quick check first
+    python tests/report_tests.py --illustrate my_photo.jpg ...    # + default-vs-best panels
     python tests/report_tests.py --from results/run_<...> --illustrate my_photo.jpg
                                   # later: only add panels for new images to an existing run
 
 Steps (all output in --out, default results/run_<date-time>/):
-  1_baseline/       bulk_eval.py, every method, hand-picked (1b) parameters, ROC curves
-  2_param_search/   param_search.py over --x / --y; if the best value is on the edge of
-                    the grid, that axis is widened and searched again
-                    (2_param_search_ext1/, ...), up to --max-extend times; the last
-                    one covers the whole range searched
-  3_final/          bulk_eval.py again, every method, with the combined method using the
-                    optimised parameters (passed with --set; your source files are NOT edited)
+  2_param_search/   param_search.py over --x / --y (default scale x gmm_t, the two 1c
+                    parameters); if the best value is on the edge of the grid, that axis
+                    is widened and searched again (2_param_search_ext1/, ...), up to
+                    --max-extend times; the last one covers the whole range searched
+  3_final/          bulk_eval.py, combined method only, with the optimised parameters
+                    (passed with --set; your source files are NOT edited)
+  1_baseline/       ONLY with --baseline: bulk_eval.py first, hand-picked parameters
   report.txt        best parameters, how they were found, baseline vs final
   best_params.json  the optimised parameters
 Finally (full runs only, i.e. no --n) the optimised parameters are written to
@@ -31,7 +31,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 COLUMN = {"j": "j", "iou": "mean_iou", "dice": "mean_dice"}
-LOWER = {"scale": 0.1, "band": 0.005}          # values these parameters cannot go below
+LOWER = {"scale": 0.1, "band": 0.005, "gmm_t": 0.0}   # values these parameters cannot go below
+UPPER = {"gmm_t": 1.0}                                 # ... or above
 T0 = time.perf_counter()
 
 
@@ -79,7 +80,9 @@ def extend(axis, best, values):
     step = (hi - lo) / (n - 1)
     extra = max(1, (n - 1) // 2)
     if best >= hi - 1e-9:
-        return name, lo, hi + extra * step, n + extra
+        ceil = UPPER.get(name, float("inf"))
+        k = min(extra, int((ceil - hi) / step + 1e-9))
+        return (name, lo, hi + k * step, n + k) if k > 0 else None
     if best <= lo + 1e-9:
         floor = LOWER.get(name, -float("inf"))
         k = min(extra, int((lo - floor) / step + 1e-9))
@@ -119,14 +122,16 @@ def main():
     ap.add_argument("--illustrate", nargs="*", default=[],
                     help="your captured image + a test-set image (default vs optimised panels)")
     ap.add_argument("--x", default="scale=0.85:1.15:7", help="first searched parameter")
-    ap.add_argument("--y", default="band=0.02:0.2:7", help="second searched parameter")
+    ap.add_argument("--y", default="gmm_t=0.2:0.8:7", help="second searched parameter")
     ap.add_argument("--metric", choices=list(COLUMN), default="j")
     ap.add_argument("--max-extend", type=int, default=2, help="max grid widenings if best is on an edge")
-    ap.add_argument("--methods", nargs="+", default=["all"], help="for steps 1 and 3")
+    ap.add_argument("--methods", nargs="+", default=["combined"],
+                    help="methods evaluated in the baseline / final steps (default: combined)")
     ap.add_argument("--dataset", default="dataset/Dataset_25")
     ap.add_argument("--n", type=int, default=0, help="random n images per difficulty (0 = all)")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--skip-baseline", action="store_true", help="skip step 1")
+    ap.add_argument("--baseline", action="store_true",
+                    help="also evaluate with the hand-picked parameters first (off by default)")
     ap.add_argument("--apply", action="store_true", help="write params.json even after an --n run")
     ap.add_argument("--no-apply", action="store_true", help="do not write image_segmentation/params.json")
     ap.add_argument("--from", dest="from_run", default="",
@@ -143,9 +148,9 @@ def main():
     common = ["--dataset", a.dataset, "--n", a.n, "--seed", a.seed]
 
     # 1. baseline -----------------------------------------------------------
-    if not a.skip_baseline:
+    if a.baseline:
         run("bulk_eval.py", ["--methods", *a.methods, *common, "--out", out / "1_baseline"],
-            "STEP 1/3  baseline: all methods, hand-picked parameters")
+            f"BASELINE  {' '.join(a.methods)}, hand-picked parameters")
 
     # 2. parameter search (+ shift the grid while the best is on an edge) ---
     ax_x, ax_y = parse(a.x), parse(a.y)
@@ -154,7 +159,7 @@ def main():
         d = out / ("2_param_search" + (f"_ext{k}" if k else ""))
         run("param_search.py", ["--x", fmt(ax_x), "--y", fmt(ax_y), "--metric", a.metric,
                                 *common, "--out", d, "--illustrate", *a.illustrate],
-            f"STEP 2/3  parameter search{f' (extension {k})' if k else ''}: {fmt(ax_x)}  x  {fmt(ax_y)}")
+            f"STEP 1/2  parameter search (combined method){f' (extension {k})' if k else ''}: {fmt(ax_x)}  x  {fmt(ax_y)}")
         xn, yn, vals, xs, ys = read_grid(d / "grid.csv", a.metric)
         (bx, by), score = max(vals.items(), key=lambda kv: kv[1])
         history.append((d.name, fmt(ax_x), fmt(ax_y), bx, by, score))
@@ -169,7 +174,7 @@ def main():
     # 3. final data collection with the optimised parameters ---------------
     run("bulk_eval.py", ["--methods", *a.methods, *common, "--out", out / "3_final",
                          "--set", *[f"{k}={v:g}" for k, v in best.items()]],
-        f"STEP 3/3  final: all methods, combined using {xn}={bx:g}, {yn}={by:g}")
+        f"STEP 2/2  final evaluation: {' '.join(a.methods)} with {xn}={bx:g}, {yn}={by:g}")
 
     # apply + report ---------------------------------------------------------
     info = {"metric": a.metric, "score": score, "params": best, "run": str(out)}
@@ -192,11 +197,10 @@ def main():
         if p.exists():
             head, rows = summary_rows(p)
             lines += ["", f"{name}: combined", "  " + head] + ["  " + r for r in rows]
-    lines += ["", "figures for the report:",
-              "  1c  1_baseline/roc_curves.png, 1_baseline/summary.txt",
-              f"  1d  {history[-1][0]}/heatmap_{a.metric}.png, surface_{a.metric}.png, "
+    lines += ["", "figures for the report (1d):",
+              f"  {history[-1][0]}/heatmap_{a.metric}.png, surface_{a.metric}.png, "
               "heatmaps_all.png, summary.txt, illustrate/",
-              "  final results: 3_final/ (same files as 1_baseline, optimised combined)",
+              "  final results with the optimised parameters: 3_final/",
               "", f"total time {elapsed()}"]
     text = "\n".join(lines)
     (out / "report.txt").write_text(text + "\n")

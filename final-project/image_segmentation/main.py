@@ -61,7 +61,7 @@ class CombinedSegmenter:
             blue = self.colour.blue(data)
             maps += [blue, self.colour.cloud(data, blue)]
         region_maps = maps + (self.colour.clusters(data) if self.use_clusters else [])
-        self.ransac.hough(data, rng)                       # build the shared cache before threading
+        self.ransac.hough(data)                       # build the shared cache before threading
         jobs = [lambda r: self.ransac.candidates(data, r)]
         jobs += [lambda r, m=m: self.colour.candidates(m, data, self.ransac, r) for m in region_maps]
         cands = run_jobs(jobs, rng, threaded)
@@ -77,8 +77,8 @@ class CombinedSegmenter:
             p = self.adaptive.probability(data, best, rng, threaded)
             if p is None:
                 break
-            jobs = [lambda r: self.colour.candidates(p, data, self.ransac, r)]
-            cands = [best] + self.ransac.hough(data, rng) + run_jobs(jobs, rng, threaded)
+            jobs = [lambda r: self.colour.candidates(p, data, self.ransac, r, thresh=self.adaptive.t)]
+            cands = [best] + self.ransac.hough(data) + run_jobs(jobs, rng, threaded)
             cands = [e for e in cands if self.ransac.plausible(e, shape)]
             new = self.select(cands, maps + [p], data, emap)
             if new is not best:
@@ -173,6 +173,7 @@ class CombinedSegmenter:
 # only affect the last stage (cheap to sweep); "full" ones change the whole search.
 PARAMS = {
     "scale":        ("scale", "final", "final ellipse grown/shrunk (ROC knob)"),
+    "gmm_t":        ("adaptive.t", "full", "adaptive GMM: P(AO) threshold for colour candidates"),
     "band":         ("grabcut.band", "final", "GrabCut freedom: band = (1-w, 1+w) x ellipse"),
     "min_iou":      ("grabcut.min_iou", "final", "GrabCut kept only if IoU with ellipse >= this"),
     "window":       ("grabcut.window", "final", "GrabCut context window x ellipse size"),
