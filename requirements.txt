@@ -1,0 +1,2 @@
+# Bundled ffmpeg used by take_photo.py. A system ffmpeg on PATH works instead.
+imageio-ffmpeg>=0.8.2
