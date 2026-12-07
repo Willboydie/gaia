@@ -5,3 +5,6 @@ final-project/task2/__pycache__
 final-project/results/
 /videos
 /photos
+__pycache__/
+*.py[cod]
+/labs/lab4/example/

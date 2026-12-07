@@ -95,21 +95,28 @@ class Preprocessor:
         return data
 
     # ------------------------------------------------------------ steps
-    def shades_of_gray(self, img: np.ndarray, mask: np.ndarray | None = None) -> np.ndarray:
-        """Colour constancy: Minkowski p-mean illuminant estimate, von Kries correction."""
+    def shades_of_gray(self, img: np.ndarray, mask: np.ndarray = None) -> np.ndarray:
+        # parse image
         px = img.astype(np.float64)
+
+        # apply mask to mask out padding
         px = px[mask > 0] if mask is not None else px.reshape(-1, 3)
+
+        # calculate shades-of-grey
         illuminant = np.mean((px / 255) ** self.p, axis=0) ** (1 / self.p) * 255
         gain = illuminant.mean() / np.maximum(illuminant, 1e-6)
+
+        # clip pixels that are outside the range
         return np.clip(img.astype(np.float64) * gain, 0, 255).astype(np.uint8)
 
     def clahe(self, L: np.ndarray) -> np.ndarray:
-        """Local contrast enhancement of the lightness channel only."""
         return cv2.createCLAHE(self.clip, (self.tiles, self.tiles)).apply(L)
 
     def valid_region(self, img: np.ndarray):
-        """valid: not black padding (dark areas INSIDE the scene stay valid).
-        interior: valid and >= border px from padding and the frame edge."""
+        """
+        valid: not black padding (dark areas INSIDE the scene stay valid).
+        interior: valid and >= border px from padding and the frame edge.
+        """
         # define the padding as any value that is above a small threshold (effectively anything that isnt black)
         valid = (img.max(axis=2) > self.pad_thresh).astype(np.uint8)
 
@@ -125,10 +132,7 @@ class Preprocessor:
         inner = cv2.erode(inner, np.ones((2 * b + 1, 2 * b + 1), np.uint8))
         return valid.astype(bool), inner.astype(bool)
 
-
 _DEFAULT = Preprocessor()
-
-
 def preprocess(img: np.ndarray) -> PreprocessData:
     """Preprocess with default settings."""
     return _DEFAULT(img)
