@@ -163,7 +163,7 @@ class Colour:
         return self.seg.segment(data)
 
     def sweep(self, data, v):
-        with setting(self.seg, "s_min", v):
+        with setting(self.seg, "sat_min", v):
             return self.seg.segment(data)
 
 

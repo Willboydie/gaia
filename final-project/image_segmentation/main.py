@@ -31,15 +31,16 @@ class CombinedSegmenter:
                  scale=1.0,
                  seed=0):
         """
-        use_blue_prior: use the earth blue and cloud maps to generate candidates
-        use_clusters: generate candidates using k-means colour clusters
-        adapt_iters: max number of adaptrive GMM loops
-        use_gradcut: refine the boundary with GrabCut
+        Args:
+            use_blue_prior: use the earth blue and cloud maps to generate candidates
+            use_clusters: generate candidates using k-means colour clusters
+            adapt_iters: max number of adaptrive GMM loops
+            use_gradcut: refine the boundary with GrabCut
 
-        w_colour: selection weighting for colour contrast
-        w_distinct: selection weight for colour distinctness
-        w_edge: selection weight for how much an outline lies on an edge
-        scale: the final ellipse is grown (>1) / shrunk (<1) about its centre before
+            w_colour: selection weighting for colour contrast
+            w_distinct: selection weight for colour distinctness
+            w_edge: selection weight for how much an outline lies on an edge
+            scale: the final ellipse is grown (>1) / shrunk (<1) about its centre before
         """
         self.ransac = ransac or RansacSegmenter(seed=seed)
         self.colour = colour or ColourCues(seed=seed)
@@ -120,8 +121,9 @@ class CombinedSegmenter:
     def finish(self, data:PreprocessData, ell) -> np.ndarray:
         """
         Produces a mask from the final candidate's ellipse
-        data: the preprocessing data
-        ell: an ellipse stored in opencv's rotated-rectangle format (a tuple containing the centre of the rectangle, the w and h of the rectangle, and the angle rotated by in degrees)
+        Args:
+            data: the preprocessing data
+            ell: an ellipse stored in opencv's rotated-rectangle format (a tuple containing the centre of the rectangle, the w and h of the rectangle, and the angle rotated by in degrees)
         """
         (c, (w, h), a) = ell
 
@@ -247,9 +249,10 @@ class CombinedSegmenter:
     def _contrast(prob, inside, ring) -> float:
         """
         How much more AO-like the evidence map is inside the ellipse than just outside it.
-        prob:   HxW evidence map
-        inside: flat pixel indices of the inner disc
-        ring:   flat pixel indices of the ring around it
+        Args:
+            prob:   HxW evidence map
+            inside: flat pixel indices of the inner disc
+            ring:   flat pixel indices of the ring around it
         """
         # fail if the ellipse is entirely off the image
         if len(inside) == 0: return 0.0
@@ -268,9 +271,9 @@ class CombinedSegmenter:
 
     def _distinct(self, data, inside, ring, bins=(4, 8, 8)) -> float:
         """
-        Hellinger distance between the inside and outside of the region
-        0 = identical colour mix, 1 = no colours in common.
-        bins: histogram bins for (L, a, b); must match the bins used to build data._q
+        Hellinger distance between the inside and outside of the region 0 = identical colour mix, 1 = no colours in common.
+        Args:
+            bins: histogram bins for (L, a, b); must match the bins used to build data._q
         """
         # too few pixels for a meaningful histogram
         if len(inside) < 20 or len(ring) < 20: return 0.0
