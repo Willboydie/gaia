@@ -12,6 +12,7 @@ from sklearn.mixture import GaussianMixture
 
 from .parallel import parallel
 from .ransac import Ellipse
+from .preprocessing import PreprocessData
 
 
 @contextmanager
@@ -24,27 +25,60 @@ def _quiet():
 
 
 class ColourCues:
-    """Building blocks:
-      blue(data), cloud(data, blue)   Earth prior: 'globe-blue' + clouds near blue
-      clusters(data)                  k-means colour clusters -> binary maps
-      contrast(prob, data, ell)       mean prob inside ell minus in a ring around it
-      distinctness(data, ell)         how different the colours inside vs around are
-      candidates(prob, data, ransac)  ellipses from the main blobs of a prob map
-      segment(data)                   standalone: blue+cloud -> largest blob -> mask
+    """
+    Encapsulated methods for understanding colour
     """
 
-    def __init__(self, blue_h=(90, 130), s_min=60, v_min=40, white_s_max=50,
-                 white_v_min=140, cloud_sigma=0.03, cloud_min_blue=0.15,
-                 n_clusters=6, l_weight=0.5, cluster_step=3, cluster_attempts=2, t=0.5, seed=0):
-        """t: probability threshold of the standalone segment() (ROC knob)."""
-        self.blue_h, self.s_min, self.v_min = blue_h, s_min, v_min
-        self.white_s_max, self.white_v_min = white_s_max, white_v_min
-        self.cloud_sigma, self.cloud_min_blue = cloud_sigma, cloud_min_blue
-        self.n_clusters, self.l_weight, self.seed = n_clusters, l_weight, seed
-        self.cluster_step, self.cluster_attempts = cluster_step, cluster_attempts
+    def __init__(self,
+
+                 # ocean handcrafted features
+                 blue_h=(90, 130),
+                 sat_min=60,
+                 val_min=40,
+
+                 # cloud handcrafted features
+                 white_s_max=50,
+                 white_v_min=140,
+                 cloud_sigma=0.03,
+                 cloud_min_blue=0.15,
+
+                 # k-means params
+                 n_clusters=6,
+                 l_weight=0.5,
+                 cluster_step=3,
+                 cluster_attempts=2,
+
+                 t=0.5,
+                 seed=0):
+        """
+        blue_h: Custom-defined blue range (min, max) for the blue of the globe
+        sat_min: minimum pixel saturation
+        val_min: minimum pixel lightness value
+        cloud_sigma: Size of the region used to look for blue around a cloud
+        cloud_min_blue: fraction of the region that mustt be blue for a white pixel to count as cloud
+
+        n_clusters: k_means n_clusters
+        l_weight: k_means how much lightness counts
+        cluster_step: the downsampling stride for the k-means algorithm
+        cluster_attempts: number of times to run k-means
+
+        t: threshold for standalone baseline
+        seed: seed for the rng
+        """
+        self.blue_h = blue_h
+        self.sat_min = sat_min
+        self.val_min = val_min
+        self.white_s_max = white_s_max
+        self.white_v_min = white_v_min
+        self.cloud_sigma = cloud_sigma
+        self.cloud_min_blue = cloud_min_blue
+        self.n_clusters = n_clusters
+        self.l_weight = l_weight
+        self.seed = seed
+        self.cluster_step = cluster_step
+        self.cluster_attempts = cluster_attempts
         self.t = t
 
-    # ------------------------------------------------------------ standalone
     def segment(self, data) -> np.ndarray:
         """Colour-only baseline: blue + cloud pixels -> cleaned largest blob."""
         return self.from_probability(self.probability(data), self.t)
@@ -64,23 +98,42 @@ class ColourCues:
         cv2.drawContours(blob, cnts, -1, 1, -1)
         return blob * 255
 
-    # ------------------------------------------------------------ probability maps
-    def blue(self, data) -> np.ndarray:
-        """Hand-made Earth prior: saturated blue pixels (HSV)."""
+    def blue(self, data:PreprocessData) -> np.ndarray:
+        """Returns whether a pixel lies within the hand-craft blue range"""
+        # split into hsv channels
         h, s, v = cv2.split(cv2.cvtColor(data.img_wb, cv2.COLOR_BGR2HSV))
-        m = (h >= self.blue_h[0]) & (h <= self.blue_h[1]) & (s >= self.s_min) & (v >= self.v_min)
-        return (m & data.valid).astype(np.float32)
+
+        # rename for clarity
+        blue_min = self.blue_h[0]
+        blue_max = self.blue_h[1]
+
+        # find pixels that fit criteria
+        blue_mask = ((h >= blue_min) & 
+             (h <= blue_max) & 
+             (s >= self.sat_min) & 
+             (v >= self.val_min))
+
+        # combine with the padding mask
+        combined_mask = (blue_mask & data.valid).astype(np.float32)
+        return combined_mask
 
     def cloud(self, data, blue) -> np.ndarray:
-        """Blue + bright unsaturated pixels WITH BLUE NEARBY (clouds sit in ocean;
-        skylights / white walls have no blue around them)."""
+        """
+        Blue + bright unsaturated pixels with blue nearby (clouds sit in ocean which is distinct from white from skylights etc.)
+        """
+        # split into hsv channels
         _, s, v = cv2.split(cv2.cvtColor(data.img_wb, cv2.COLOR_BGR2HSV))
-        white = (s < self.white_s_max) & (v > self.white_v_min)
+
+        # apply criteria
+        white = ((s < self.white_s_max) &
+                 (v > self.white_v_min))
         density = cv2.GaussianBlur(blue, (0, 0), self.cloud_sigma * min(blue.shape))
         return (((blue > 0.5) | (white & (density > self.cloud_min_blue))) & data.valid).astype(np.float32)
 
     def clusters(self, data) -> list:
-        """k-means colour clusters (no assumption about the AO's colour)."""
+        """
+        k-means colour clusters (no assumption about the AO's colour)
+        """
         F = np.stack([self.l_weight * data.L.astype(np.float32), data.a, data.b], -1)
         st = self.cluster_step
         X = F[::st, ::st][data.valid[::st, ::st]].astype(np.float32)
@@ -94,7 +147,6 @@ class ColourCues:
         lab = ((F.reshape(-1, 1, 3) - centres[None]) ** 2).sum(-1).argmin(1).reshape(data.L.shape)
         return [((lab == c) & data.valid).astype(np.float32) for c in range(k)]
 
-    # ------------------------------------------------------------ scoring
     @staticmethod
     def contrast(prob, data, ell) -> float:
         """Mean prob inside (0.9x) minus in a ring (1.1-1.3x) around the ellipse."""
