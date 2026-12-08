@@ -157,7 +157,7 @@ class Colour:
 
     def __init__(self, **kw):
         self.seg = ColourCues(**kw)
-        self.default = self.seg.s_min
+        self.default = self.seg.sat_min
 
     def run(self, data):
         return self.seg.segment(data)
