@@ -157,13 +157,13 @@ class Colour:
 
     def __init__(self, **kw):
         self.seg = ColourCues(**kw)
-        self.default = self.seg.s_min
+        self.default = self.seg.sat_min
 
     def run(self, data):
         return self.seg.segment(data)
 
     def sweep(self, data, v):
-        with setting(self.seg, "s_min", v):
+        with setting(self.seg, "sat_min", v):
             return self.seg.segment(data)
 
 
