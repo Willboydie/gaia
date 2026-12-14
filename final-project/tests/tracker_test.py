@@ -34,7 +34,9 @@ while True:
         t = time.perf_counter()
         mask, ell = tracker.update(frame)
         ms = 1000 * (time.perf_counter() - t)
-        mode = getattr(tracker, "mode", "")
+        mode = tracker.mode.name
+        if tracker.support is not None:
+            mode += f" ({tracker.support:.2f})"
         print(f"{ms:.1f} ms  {mode}")
         vis = draw(frame, mask, ell, ms, mode)
         scale = min(1.0, 1280 / vis.shape[1])                          # fit on screen

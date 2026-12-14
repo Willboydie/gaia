@@ -81,14 +81,14 @@ def evaluate(video, a, out_dir, writer):
             init_ms = dt                                    # initialisation: excluded
         else:
             ms.append(dt)
-            modes.append(tracker.mode.split(" ")[0])
+            modes.append(tracker.mode.name.split("_")[0].lower())
         if a.visualise:
             t = time.perf_counter()
             vis = draw(frame, mask)
             cv2.putText(vis, f"FPS: {fps:.0f} / Processing time: {dt / 1000:.3f}s", (20, 50),
                         cv2.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 255), 2, cv2.LINE_AA)
             draw_ms.append(1000 * (time.perf_counter() - t))
-        row = {"video": video.name, "frame": k, "ms": round(dt, 2), "mode": tracker.mode,
+        row = {"video": video.name, "frame": k, "ms": round(dt, 2), "mode": tracker.mode.name,
                **{m: "" for m in METRICS}}
         if k % a.ref_every == 0 and k > 0:                  # reference: full segmentation
             ref = segment(frame)
@@ -107,7 +107,7 @@ def evaluate(video, a, out_dir, writer):
         k += 1
         if k % 10 == 0:
             print(f"\r  {video.name}: frame {k}/{n_total or '?'}  "
-                  f"{np.mean(ms[-10:]) if ms else 0:.1f} ms/frame  mode {tracker.mode:18s}",
+                  f"{np.mean(ms[-10:]) if ms else 0:.1f} ms/frame  mode {tracker.mode.name:18s}",
                   end="", flush=True)
     cap.release()
     print()

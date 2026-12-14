@@ -118,7 +118,7 @@ def main():
             t = time.perf_counter()
             mask, ell = tracker.update(frame)
             ms = 1000 * (time.perf_counter() - t)
-            cv2.imshow(win, draw(frame, mask, ell, true_ell, ms, getattr(tracker, "mode", "")))
+            cv2.imshow(win, draw(frame, mask, ell, true_ell, ms, tracker.mode.name))
         key = cv2.waitKeyEx(1)
         if key in (ord("q"), 27):
             break
