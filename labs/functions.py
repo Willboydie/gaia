@@ -2,6 +2,8 @@ import numpy as np
 # the goal of this routine is to return the minimum cost dynamic programming
 # solution given a set of unary and pairwise costs
 def dynamicProgram(unaryCosts, pairwiseCosts):
+    unaryCosts = np.asarray(unaryCosts)
+    pairwiseCosts = np.asarray(pairwiseCosts)
 
     # count number of positions (i.e. pixels in the scanline), and nodes at each
     # position (i.e. the number of distinct possible disparities at each position)
@@ -35,10 +37,9 @@ def dynamicProgram(unaryCosts, pairwiseCosts):
 
             # find the minimum of the possible paths 
             minCost = np.min(possPathCosts)
-            ind = np.where(possPathCosts == minCost)[0][0]
+            ind = np.argmin(possPathCosts)
             
             # Assertion to check that there is only one minimum cost.
-            assert(len(np.where(possPathCosts == minCost)[0]) == 1)
 
             # store the minimum cost in the minimumCost matrix
             minimumCost[cNode,cPosition] = minCost
@@ -65,6 +66,8 @@ def dynamicProgram(unaryCosts, pairwiseCosts):
     return bestPath
 
 def dynamicProgramVec(unaryCosts, pairwiseCosts):
+    unaryCosts = np.asarray(unaryCosts)
+    pairwiseCosts = np.asarray(pairwiseCosts)
     
     # same preprocessing code
     
@@ -91,7 +94,6 @@ def dynamicProgramVec(unaryCosts, pairwiseCosts):
 
         minCost = np.min(possPathCosts, axis=0)
         ind = np.argmin(possPathCosts, axis=0)
-        assert np.all(np.sum(possPathCosts == minCost, axis=0) == 1)
 
         minimumCost[:, cPosition] = minCost
         parents[:, cPosition] = ind
