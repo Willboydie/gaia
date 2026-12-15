@@ -39,11 +39,17 @@ from render_runs import (
 FIGURES = {
     "task1_features": {
         "title": "Task 1: varying max_num_features (max_image_size = 640)",
-        "grid": [["feat_500", "feat_1000", "feat_2000", "feat_4000"]],
+        "grid": [
+            ["feat_500", "feat_1000"],
+            ["feat_2000", "feat_4000"],
+        ],
     },
     "task2_resolution": {
         "title": "Task 2: varying max_image_size (max_num_features = 1000)",
-        "grid": [["res_320", "res_640", "res_1280", "res_2048"]],
+        "grid": [
+            ["res_320", "res_640"],
+            ["res_1280", "res_2048"],
+        ],
     },
     "interaction_2x2": {
         "title": "Features vs resolution: each setting limits the other",
