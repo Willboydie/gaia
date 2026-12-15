@@ -1,0 +1,254 @@
+{
+ "prediction": {
+  "Floor 2 \u2192 floor 6": {
+   "lower_sway_period_s": 24.199999999999967,
+   "r2_tilt_heldout": 0.9062851876764494,
+   "r2_chance95": 0.6796338889005157,
+   "r2_components": [
+    0.9117035528356302,
+    0.8360820933336384
+   ],
+   "corr_deviation_angle": 0.7534894857475215,
+   "corr_chance95": 0.5327233037030379,
+   "rmse_deviation_deg": 3.691704184984748,
+   "median_deviation_deg": 12.21396497310782,
+   "r2_from_position": 0.31130563628747365
+  },
+  "Level 0 \u2192 level 6": {
+   "lower_sway_period_s": 22.99999999999997,
+   "r2_tilt_heldout": 0.9414266457354421,
+   "r2_chance95": 0.5213410803120181,
+   "r2_components": [
+    0.9436596676666985,
+    0.9327853581169723
+   ],
+   "corr_deviation_angle": 0.8978835259364579,
+   "corr_chance95": 0.5416385338382017,
+   "rmse_deviation_deg": 1.0681741824502724,
+   "median_deviation_deg": 4.792970906532507,
+   "r2_from_position": 0.045353383443462625
+  }
+ },
+ "axis_window": {
+  "full_rotation": {
+   "sway_period_s": 26.09999999999996,
+   "windows": {
+    "frame": {
+     "window_s": null,
+     "axis_rms_deg": 15.858146402576622,
+     "rate_rms_deg_s": 0.042540254180711716,
+     "rate_rms_pct": 5.485258547817593,
+     "turn_error_deg": 15.8927197936801
+    },
+    "0.25": {
+     "window_s": 6.52499999999999,
+     "axis_rms_deg": 14.552772073698211,
+     "rate_rms_deg_s": 0.036629448711228356,
+     "rate_rms_pct": 4.723102870791307,
+     "turn_error_deg": 7.7726058097997
+    },
+    "0.5": {
+     "window_s": 13.04999999999998,
+     "axis_rms_deg": 10.611048043056597,
+     "rate_rms_deg_s": 0.035161360109486076,
+     "rate_rms_pct": 4.533803448238452,
+     "turn_error_deg": -5.5041812353471755
+    },
+    "0.75": {
+     "window_s": 19.574999999999967,
+     "axis_rms_deg": 5.149246019918561,
+     "rate_rms_deg_s": 0.02482906752564714,
+     "rate_rms_pct": 3.2015289401149882,
+     "turn_error_deg": -7.4209556295828065
+    },
+    "1": {
+     "window_s": 26.09999999999996,
+     "axis_rms_deg": 0.7678382262507752,
+     "rate_rms_deg_s": 0.002267707943327777,
+     "rate_rms_pct": 0.29240456174172375,
+     "turn_error_deg": 0.40837776538671733
+    },
+    "1.25": {
+     "window_s": 32.62499999999995,
+     "axis_rms_deg": 3.2322185817272544,
+     "rate_rms_deg_s": 0.011662595825515171,
+     "rate_rms_pct": 1.5038075035916154,
+     "turn_error_deg": 3.704535225914242
+    },
+    "1.5": {
+     "window_s": 39.149999999999935,
+     "axis_rms_deg": 3.765668029996671,
+     "rate_rms_deg_s": 0.010747429395087512,
+     "rate_rms_pct": 1.3858034017859633,
+     "turn_error_deg": -0.23265311745416284
+    },
+    "2": {
+     "window_s": 52.19999999999992,
+     "axis_rms_deg": 0.5393285751087988,
+     "rate_rms_deg_s": 0.0013170641061775717,
+     "rate_rms_pct": 0.16982590455959037,
+     "turn_error_deg": 0.3958725808940926
+    },
+    "3": {
+     "window_s": 78.29999999999987,
+     "axis_rms_deg": 0.43900529348520906,
+     "rate_rms_deg_s": 0.000984122943065132,
+     "rate_rms_pct": 0.12689554610134463,
+     "turn_error_deg": 0.385536538899089
+    },
+    "running": {
+     "window_s": null,
+     "axis_rms_deg": 0.4087230961929257,
+     "rate_rms_deg_s": 0.0014028530680471154,
+     "rate_rms_pct": 0.18088777161859532,
+     "turn_error_deg": 0.4013945408289601
+    }
+   }
+  },
+  "orange_floor6_full": {
+   "sway_period_s": 23.39999999999997,
+   "windows": {
+    "frame": {
+     "window_s": null,
+     "axis_rms_deg": 7.3457197335519755,
+     "rate_rms_deg_s": 0.006775794492936561,
+     "rate_rms_pct": 0.8075929453126935,
+     "turn_error_deg": 5.435959863388632
+    },
+    "0.25": {
+     "window_s": 5.8499999999999925,
+     "axis_rms_deg": 6.5847279126902825,
+     "rate_rms_deg_s": 0.005746874013461653,
+     "rate_rms_pct": 0.6849580393429339,
+     "turn_error_deg": 4.305655528022953
+    },
+    "0.5": {
+     "window_s": 11.699999999999985,
+     "axis_rms_deg": 4.8921632049787975,
+     "rate_rms_deg_s": 0.005261870936654069,
+     "rate_rms_pct": 0.6271515247426065,
+     "turn_error_deg": 2.5320219983304924
+    },
+    "0.75": {
+     "window_s": 17.549999999999976,
+     "axis_rms_deg": 2.764801449432687,
+     "rate_rms_deg_s": 0.004299138876217973,
+     "rate_rms_pct": 0.5124054796780689,
+     "turn_error_deg": 2.0971660532850933
+    },
+    "1": {
+     "window_s": 23.39999999999997,
+     "axis_rms_deg": 1.1823305021913924,
+     "rate_rms_deg_s": 0.0012326296892315564,
+     "rate_rms_pct": 0.14691458577206037,
+     "turn_error_deg": 2.9296885720629575
+    },
+    "1.25": {
+     "window_s": 29.249999999999964,
+     "axis_rms_deg": 1.4128921766389593,
+     "rate_rms_deg_s": 0.001666383728113335,
+     "rate_rms_pct": 0.19861283343393674,
+     "turn_error_deg": 3.4706701374192903
+    },
+    "1.5": {
+     "window_s": 35.09999999999995,
+     "axis_rms_deg": 1.6622729877039197,
+     "rate_rms_deg_s": 0.001636266827562028,
+     "rate_rms_pct": 0.1950232622854501,
+     "turn_error_deg": 3.167148357947326
+    },
+    "2": {
+     "window_s": 46.79999999999994,
+     "axis_rms_deg": 0.775602579745562,
+     "rate_rms_deg_s": 0.0009202773994127762,
+     "rate_rms_pct": 0.10968596173795266,
+     "turn_error_deg": 3.00894434233885
+    },
+    "3": {
+     "window_s": 70.1999999999999,
+     "axis_rms_deg": 0.6470581040017256,
+     "rate_rms_deg_s": 0.0007057761198346761,
+     "rate_rms_pct": 0.08411999743245269,
+     "turn_error_deg": 3.0555432399617644
+    },
+    "running": {
+     "window_s": null,
+     "axis_rms_deg": 0.26178254602972933,
+     "rate_rms_deg_s": 0.00033861324465214374,
+     "rate_rms_pct": 0.04035861297971522,
+     "turn_error_deg": 3.1154672958954848
+    }
+   }
+  },
+  "floor 6": {
+   "sway_period_s": 24.199999999999967,
+   "period_from": "floor 2",
+   "reference": "whole-clip mean axis (includes the window)",
+   "windows": {
+    "frame": {
+     "window_s": null,
+     "axis_rms_deg": 13.430455135371892
+    },
+    "0.25": {
+     "window_s": 6.049999999999992,
+     "axis_rms_deg": 12.119346006620662
+    },
+    "0.5": {
+     "window_s": 12.099999999999984,
+     "axis_rms_deg": 8.97769195399514
+    },
+    "0.75": {
+     "window_s": 18.149999999999977,
+     "axis_rms_deg": 4.6093986683771275
+    },
+    "1": {
+     "window_s": 24.199999999999967,
+     "axis_rms_deg": 1.5887980849828818
+    },
+    "1.25": {
+     "window_s": 30.249999999999957,
+     "axis_rms_deg": 2.394606779237473
+    },
+    "1.5": {
+     "window_s": 36.299999999999955,
+     "axis_rms_deg": 2.900666022189494
+    }
+   }
+  },
+  "level 6": {
+   "sway_period_s": 22.99999999999997,
+   "period_from": "level 0",
+   "reference": "whole-clip mean axis (includes the window)",
+   "windows": {
+    "frame": {
+     "window_s": null,
+     "axis_rms_deg": 5.839083270777627
+    },
+    "0.25": {
+     "window_s": 5.749999999999993,
+     "axis_rms_deg": 5.320695688361491
+    },
+    "0.5": {
+     "window_s": 11.499999999999986,
+     "axis_rms_deg": 3.8232833244199895
+    },
+    "0.75": {
+     "window_s": 17.24999999999998,
+     "axis_rms_deg": 2.0875568121876027
+    },
+    "1": {
+     "window_s": 22.99999999999997,
+     "axis_rms_deg": 0.9406139337261017
+    },
+    "1.25": {
+     "window_s": 28.749999999999964,
+     "axis_rms_deg": 0.9757994855977445
+    },
+    "1.5": {
+     "window_s": 34.49999999999996,
+     "axis_rms_deg": 1.048508760064848
+    }
+   }
+  }
+ }
+}

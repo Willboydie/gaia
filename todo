@@ -1,3 +1,25 @@
-check that centre is being recomputed every frame
-think about filtering algorithms on the centre estimate across frames 
-(there are only certain ways it can move according to the mechanical model)
+CAN WE SEE THE SLOW WAVE DRIFT IN ALL THE EPISODES?
+DOES ANGULAR VELOCITY OSCILLATE AT THE SWAY FREQUENCY?
+
+For the discussion (
+Slow wave analysis: the main predictor of deviation from the mean
+Does angular velocity really vary from the mean depending on rotation, or is it
+a lighting/texture effect?
+Isn't there a connection between centre oscillation and angular rate? 
+Is it a physical connection?
+)
+
+- Remember to discuss the crop mapping from calibration images to higher resolution (OR LIE - better)
+
+- Show a plot of KLT drift with 2s intervals vs every frame
+
+- Need a visualisation/evidence for off-axis rotation in the report
+
+- Need a visual explanation of the derivation of the vector pairs in the report??
+
+- A table showing the pipeline runtime
+
+- Create a video which layers the ground truth (from part a/b) and the current velocity
+estimation. It should show [frame rate / processing time]
+
+- Potential world frame rotation estimation to allow the camera to jiggle??? (extension if we have time)

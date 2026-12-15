@@ -161,7 +161,14 @@ dd.bad { color: var(--warn); }
 .tile .v { font-family: var(--font-mono); font-size: 16px; font-variant-numeric: tabular-nums; }
 .progress { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); }
 
-.proof { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.proof { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.proof .reading h3 { margin-top: 6px; }
+.tablewrap { overflow-x: auto; }
+table.simple { border-collapse: collapse; width: 100%; font-size: 14px; }
+table.simple th, table.simple td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.simple th { color: var(--muted); font-weight: 500; }
+table.simple td.num { font-family: var(--font-mono); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.diagram.mirror svg { min-width: 460px; }
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .card { padding: 14px 16px; display: grid; gap: 6px; align-content: start; }
 .card p { font-size: 14px; color: var(--muted); }
@@ -199,9 +206,10 @@ dd.bad { color: var(--warn); }
         <ol class="moves">
           <li><div><p><b>Turn "small gaps" into "good alignment".</b> Rotating an arrow doesn't change its length, and ours all have length 1. So |q − Rp|² = 2 − 2 q·Rp. Making the gaps small is the same as making each rotated <span class="c-pa">p</span> point along its <span class="c-qb">q</span> as closely as possible.</p></div></li>
           <li><div><p><b>Squeeze every pair into nine numbers.</b> The alignment score Σ w q·Rp only depends on the data through one 3×3 matrix, H = Σ w p qᵀ. It records how directions in the first frame line up with directions in the second. Ten pairs or ten thousand, it is still nine numbers.</p></div></li>
-          <li><div><p><b>Split H into turn, stretch, turn.</b> The singular value decomposition writes any 3×3 matrix as H = U Σ Vᵀ: a rotation U, a stretch Σ along three axes, then a rotation V. The two rotations describe how the frames relate. The three stretch values σ₁ ≥ σ₂ ≥ σ₃ say how much evidence the data hold along each axis.</p></div></li>
+          <li><div><p><b>Split H into turn, stretch, turn.</b> The singular value decomposition writes any 3×3 matrix as H = U Σ Vᵀ: a rotation U, a stretch Σ along three axes, then a rotation V. The two rotations describe how the frames relate. The three stretch values σ₁ ≥ σ₂ ≥ σ₃ (the singular values of H) say how much evidence the data hold along each axis.</p></div></li>
           <li><div><p><b>Keep the turns, drop the stretch.</b> The best rotation is R = V Uᵀ. If that comes out as a mirror image (determinant −1), flip the axis with the least evidence: R = V·diag(1, 1, d)·Uᵀ with d = det(V Uᵀ).</p></div></li>
         </ol>
+        <p class="note">The full derivation, what the weights w are, what the stretch values mean and why the mirror guard is needed are worked through below the 3D lab.</p>
         <div class="aside">
           <h3>One textbook step is missing here, on purpose</h3>
           <p>The usual Kabsch first subtracts the average position of each point set, to remove any sliding between them. Our arrows all start at the globe's centre, and that centre is the same point in both frames, so there is no sliding to remove.</p>
@@ -411,6 +419,10 @@ dd.bad { color: var(--warn); }
               <div class="mat"><table id="Hmat" aria-label="H matrix"></table></div>
               <h3>Stretch values: evidence per axis</h3>
               <div class="sigs" id="sigs"></div>
+              <dl class="vals">
+                <dt>Fit score G / n (1 = perfect)</dt><dd id="r3-g">—</dd>
+                <dt>Mean gap² from G alone</dt><dd id="r3-g2">—</dd>
+              </dl>
             </div>
           </div>
         </div>
@@ -436,21 +448,144 @@ dd.bad { color: var(--warn); }
     </div>
   </section>
 
-  <!-- ===================================================== proof -->
+  <!-- ===================================================== derivation -->
   <section class="block" aria-labelledby="h-proof">
-    <h2 id="h-proof">Why dropping the stretch gives the best rotation</h2>
+    <h2 id="h-proof">The derivation, step by step</h2>
     <div class="proof">
       <div class="reading">
-        <p>Write the alignment score with H split into its three parts. The trace (sum of the diagonal) lets the factors be moved around in a cycle:</p>
-        <div class="eq">Σ w q·Rp = trace(R H) = trace(R U Σ Vᵀ) = trace(M Σ), &nbsp;M = Vᵀ R U</div>
-        <p>M is a rotation times a rotation times a rotation, so it is a rotation (or a mirror if U and V disagree). No entry of a rotation matrix can exceed 1. So:</p>
-        <div class="eq">trace(M Σ) = σ₁M₁₁ + σ₂M₂₂ + σ₃M₃₃ ≤ σ₁ + σ₂ + σ₃</div>
-        <p>The ceiling is reached when M is the identity, which means Vᵀ R U = I, or R = V Uᵀ. The σ values only set how much each axis counts. They never change which rotation wins, so they can be thrown away.</p>
+        <h3>The goal</h3>
+        <p>Pick the rotation that makes the weighted sum of squared gaps as small as possible:</p>
+        <div class="eq">E(R) = Σᵢ wᵢ |qᵢ − R pᵢ|² &nbsp;&nbsp; over all rotations R</div>
+
+        <h3>Step 1: expand the gap</h3>
+        <p>Rotations don't change lengths, so RᵀR = I and pᵀRᵀRp = |p|²:</p>
+        <div class="eq">|q − Rp|² = qᵀq − 2 qᵀRp + pᵀRᵀRp = |q|² + |p|² − 2 qᵀRp</div>
+        <p>Only the last term depends on R. Minimising E is the same as maximising the alignment score:</p>
+        <div class="eq">G(R) = Σ w qᵀ R p</div>
+
+        <h3>Step 2: the trace trick</h3>
+        <p>A single number equals its own trace, and a trace doesn't change when its factors are cycled. So each pair's term can be rewritten, and the sum collects into one matrix:</p>
+        <div class="eq">qᵀRp = trace(qᵀRp) = trace(R p qᵀ)<br>G(R) = trace(R Σ w p qᵀ) = trace(R H), &nbsp; H = Σ w p qᵀ</div>
+        <p>This is the only place the data, and the weights, enter. Everything after this works on H alone.</p>
+
+        <h3>Step 3: split H and bound the score</h3>
+        <p>Take the singular value decomposition H = U Σ Vᵀ, where U and V are orthogonal and Σ = diag(σ₁ ≥ σ₂ ≥ σ₃ ≥ 0). Cycle the trace again:</p>
+        <div class="eq">G = trace(R U Σ Vᵀ) = trace(Vᵀ R U Σ) = trace(M Σ), &nbsp; M = Vᵀ R U<br>&nbsp;&nbsp;= σ₁M₁₁ + σ₂M₂₂ + σ₃M₃₃ &nbsp;≤&nbsp; σ₁ + σ₂ + σ₃</div>
+        <p>M is a product of orthogonal matrices, so it is orthogonal. Its rows are unit vectors, so no entry can exceed 1, which gives the bound. The bound is reached when every Mᵢᵢ = 1, that is M = I, so Vᵀ R U = I and</p>
+        <div class="eq">R = V Uᵀ</div>
+        <p><b>What that does geometrically.</b> Uᵀ breaks a vector into its parts along the columns of U, the principal directions in the first frame. V then rebuilds those same parts along its own columns, the matching directions in the second frame. So R carries each first-frame direction uᵢ onto its second-frame partner vᵢ.</p>
       </div>
       <div class="reading">
-        <h3>The mirror guard</h3>
-        <p>If V Uᵀ has determinant −1, then M = I would need R to be a mirror, which no physical globe can do. The best true rotation then has M = diag(1, 1, −1): it gives up alignment along the axis with the least evidence, σ₃, where the loss (2σ₃) is smallest. That is the d in R = V·diag(1, 1, d)·Uᵀ.</p>
-        <p><b>When does it matter?</b> When one axis has almost no evidence, so σ₃ is near zero. The extreme case is exactly two pairs. Two arrows span a plane, H has σ₃ = 0, and the SVD picks the sign of its third axis arbitrarily, so about half the unguarded fits are mirrors. Our RANSAC fits exactly two pairs per try, so without the guard about half its samples would be mirrors and useless.</p>
+        <div class="aside">
+          <h3>What the weights w are</h3>
+          <p>Each pair gets a number saying how much we trust it. With every w = 1 this is plain least squares. Under Gaussian noise, the statistically ideal weight is 1 / (variance of that pair's error): a pair twice as noisy gets a quarter of the say.</p>
+          <p>Our code uses <span class="mono">w = −n·d</span>: n is the surface normal at the feature and d is the camera ray, so w is the cosine of the angle between the surface and the line of sight. It is 1 at the centre of the disc and falls to 0 at the rim.</p>
+          <p>The reason is foreshortening. Near the rim the surface is seen edge-on, so a 1-pixel tracking error there is a much bigger angle on the sphere. Those pairs are noisier, so they get less say.</p>
+          <p>Strictly, foreshortening only stretches errors in the direction towards the rim (by 1 / cos), not along it. The ideal single weight therefore lies somewhere between cos² and 1, and cos is a sensible middle choice: a reasoned rule of thumb, not an exact optimum.</p>
+        </div>
+        <div class="aside">
+          <h3>Where the weights go</h3>
+          <p>Only into H = Σ w p qᵀ. A pair with w = 0 adds nothing to H, so it has no effect. Doubling every weight doubles H and every σ, but U and V, and so R, stay the same.</p>
+        </div>
+        <div class="aside">
+          <h3>Two things that look alike but aren't</h3>
+          <p>Σ, the stretch values, comes from the data. The diag(1, 1, d) in the mirror guard below is a value of M, not a stretch. Its 1s mean "lined up perfectly on this axis".</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== stretch values -->
+  <section class="block" aria-labelledby="h-sig">
+    <h2 id="h-sig">What the stretch values mean</h2>
+    <div class="proof">
+      <div class="reading">
+        <p>They are not the eigenvalues of H. They are its <b>singular values</b>, the square roots of the eigenvalues of HᵀH. H isn't symmetric, so its own eigenvalues don't mean much.</p>
+        <p><b>The perfect, noise-free case</b> shows what they are. There qᵢ = R pᵢ exactly, so</p>
+        <div class="eq">H = Σ w p pᵀ Rᵀ = C Rᵀ, &nbsp; C = Σ w p pᵀ</div>
+        <p>C is the spread matrix of the first-frame arrow tips. It is symmetric, so it has an eigen-decomposition C = E Λ Eᵀ, and then H = E Λ (R E)ᵀ. Reading off the parts:</p>
+        <ul>
+          <li><b>σᵢ are the eigenvalues of C</b>: how much of the arrow cloud lies along each principal direction.</li>
+          <li><b>U = E</b>: those principal directions in the first frame.</li>
+          <li><b>V = R E</b>: the same directions after the rotation. That is why V Uᵀ = R E Eᵀ = R exactly.</li>
+        </ul>
+        <p>So the stretch values are neither all 1 nor 1, 0, 0 in general. For unit arrows they add up to trace C = Σ w, and how that total is shared depends on how the arrows are spread out.</p>
+        <div class="tablewrap">
+          <table class="simple">
+            <thead><tr><th>Arrow layout</th><th>σ₁, σ₂, σ₃ ÷ Σw</th></tr></thead>
+            <tbody>
+              <tr><td>Spread evenly over the whole sphere</td><td class="num">⅓, ⅓, ⅓</td></tr>
+              <tr><td>Our 44° trackable patch</td><td class="num">≈ 0.75, 0.13, 0.13</td></tr>
+              <tr><td>A 10° patch</td><td class="num">≈ 0.98, 0.01, 0.01</td></tr>
+              <tr><td>All arrows pointing the same way</td><td class="num">1, 0, 0</td></tr>
+              <tr><td>Exactly two pairs</td><td class="num">σ₃ = 0</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="reading">
+        <p><b>Why they count as evidence.</b> A small turn δ about an axis a moves an arrow tip p by |a × p|·δ. Add that up over all the arrows for a turn about principal direction i, and the total squared movement comes out as</p>
+        <div class="eq">Σ w |uᵢ × p|² δ² = (σⱼ + σₖ) δ²</div>
+        <p>where j and k are the other two directions. So spin about direction i is pinned down only by the <i>other two</i> stretch values. With a 10° patch, σ₂ and σ₃ are tiny, so a turn about σ₁'s direction, the line of sight, barely moves any arrow and is barely measured. That is the tilt-90° effect in the lab above.</p>
+        <p><b>They also measure how well the answer fits.</b> The best score is G = σ₁ + σ₂ + σ₃, or σ₁ + σ₂ − σ₃ when the mirror guard flips the third axis. For unit arrows each gap satisfies |q − Rp|² = 2 − 2 q·Rp, so</p>
+        <div class="eq">mean squared gap = 2 × (1 − G / Σw)</div>
+        <p>When everything fits perfectly, G / Σw = 1. How far it falls short of 1 is the leftover misfit. The 3D lab shows this as "Fit score G / n".</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== mirror guard -->
+  <section class="block" aria-labelledby="h-mirror">
+    <h2 id="h-mirror">The mirror guard</h2>
+    <div class="proof">
+      <div class="reading">
+        <p>Step 3 searched over all orthogonal matrices, because "rows are perpendicular unit vectors" is all it used. Orthogonal matrices come in two kinds:</p>
+        <ul>
+          <li><b>Rotations</b>, determinant +1: what a globe can do.</li>
+          <li><b>Reflections</b>, determinant −1: a rotation plus a mirror flip, the kind that turns a left hand into a right hand. No physical globe can do this.</li>
+        </ul>
+        <p>U and V can each be either kind, so V Uᵀ can come out as a reflection.</p>
+        <p><b>When it happens.</b> Lay two arrows flat on a table and leave them where they are, so q = p. Two answers fit perfectly. "Do nothing", R = I, is one. "Reflect through the table top", R = diag(1, 1, −1), is the other. Both leave both arrows exactly in place, because the arrows have no extent in the third direction. That empty direction is σ₃ = 0, and the SVD has no reason to prefer the rotation, so the sign it picks for that axis is arbitrary.</p>
+        <p>With noise and only a few, nearly flat points, the mirror can even fit slightly better than any rotation. That is when det(V Uᵀ) = −1 turns up with a small but nonzero σ₃.</p>
+      </div>
+      <div class="reading">
+        <div class="panel diagram mirror" role="img" aria-label="Two arrows lying on a table fit equally well under the identity rotation and under a reflection through the table, which differ only in the empty direction above the table.">
+          <svg viewBox="0 0 620 250" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="mh1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-pa"></path></marker>
+              <marker id="mh2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-muted"></path></marker>
+            </defs>
+            <g>
+              <text x="150" y="20" text-anchor="middle" class="t-big">R = I (a rotation)</text>
+              <path d="M 30 150 L 230 150 L 275 105 L 75 105 Z" class="f-sunken s-line" stroke-width="1.5"></path>
+              <line x1="152" y1="128" x2="236" y2="134" class="s-pa" stroke-width="2.5" marker-end="url(#mh1)"></line>
+              <line x1="152" y1="128" x2="112" y2="112" class="s-pa" stroke-width="2.5" marker-end="url(#mh1)"></line>
+              <line x1="152" y1="128" x2="152" y2="48" class="s-muted" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#mh2)"></line>
+              <text x="160" y="56">up stays up</text>
+              <text x="150" y="242" text-anchor="middle">p₁, p₂ land on q₁, q₂</text>
+            </g>
+            <g transform="translate(310,0)">
+              <text x="150" y="20" text-anchor="middle" class="t-big">R = diag(1, 1, −1) (a mirror)</text>
+              <path d="M 30 150 L 230 150 L 275 105 L 75 105 Z" class="f-sunken s-line" stroke-width="1.5"></path>
+              <line x1="152" y1="128" x2="236" y2="134" class="s-pa" stroke-width="2.5" marker-end="url(#mh1)"></line>
+              <line x1="152" y1="128" x2="112" y2="112" class="s-pa" stroke-width="2.5" marker-end="url(#mh1)"></line>
+              <line x1="152" y1="128" x2="152" y2="208" class="s-muted" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#mh2)"></line>
+              <text x="160" y="204">up becomes down</text>
+              <text x="150" y="242" text-anchor="middle">p₁, p₂ land on q₁, q₂ too</text>
+            </g>
+          </svg>
+        </div>
+        <p class="note">The two answers differ only in the dashed direction, where there are no arrows to check them against.</p>
+        <div class="aside">
+          <h3>The fix</h3>
+          <p>Let d = det(V Uᵀ). If d = −1, a real rotation R forces det M = −1, so M = I is ruled out. The best M with determinant −1 flips just one axis, and the cheapest axis to flip is the one with the least evidence, σ₃:</p>
+          <div class="eq">M = diag(1, 1, −1) &nbsp;⇒&nbsp; R = V·diag(1, 1, d)·Uᵀ<br>score = σ₁ + σ₂ − σ₃</div>
+          <p>In words: if the best fit is a mirror image, un-mirror it along the direction the data care least about. When d = +1 the formula is just V Uᵀ again.</p>
+        </div>
+        <div class="aside">
+          <h3>When it matters for us</h3>
+          <p>RANSAC fits two pairs per try, where σ₃ = 0 exactly. Without the guard, about half its samples would be mirrors (259 of 500 in the lab). Fits on all ~300 points have σ₃ ≈ 0.13 of the total, so mirrors there effectively never happen. If one did appear with a large σ₃, it would point to a real bug, such as a flipped image axis or a sign error in the lifting step. The guard would silently hide that, so it is worth logging d.</p>
+        </div>
       </div>
     </div>
   </section>
@@ -869,6 +1004,10 @@ dd.bad { color: var(--warn); }
     var sg = fit3.sig, tot = sg[0] + sg[1] + sg[2] || 1, sh = "";
     for (var k = 0; k < 3; k++) sh += '<div class="sig"><span style="text-align:left">σ' + "₁₂₃"[k] + '</span><div class="bar"><i style="width:' + (100 * sg[k] / sg[0]).toFixed(1) + '%"></i></div><span>' + (sg[k] / n).toFixed(3) + "</span></div>";
     $("sigs").innerHTML = sh;
+    var G = (sg[0] + sg[1] + (fit3.d < 0 && s3.guard ? -sg[2] : sg[2])) / n;
+    $("r3-g").textContent = G.toFixed(5);
+    var g2 = Math.max(0, 2 * (1 - G)) * R2D * R2D;
+    $("r3-g2").textContent = g2.toFixed(2) + " deg² = (" + Math.sqrt(g2).toFixed(2) + "°)²";
   }
   function trials() {
     var errs = [], axs = [], spins = [], mir = 0, N = 500;

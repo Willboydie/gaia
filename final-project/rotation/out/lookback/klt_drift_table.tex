@@ -1,0 +1,21 @@
+% Needs \usepackage{booktabs}
+\begin{table}[htbp]
+  \centering
+  \caption{KLT with 1-frame steps against a single 2\,s step, on the same points over one full turn. Gaps are the 1-frame position minus the 2\,s position after 2\,s; negative means behind the motion.}
+  \label{tab:klt-drift}
+  \begin{tabular}{lrr}
+    \toprule
+    After 2\,s & \texttt{full\_rotation} & \texttt{orange\_floor6\_full} \\
+    \midrule
+    Points compared & 67,097 & 61,546 \\
+    Median motion (px) & 8.1 & 8.3 \\
+    Points where 1-frame ends up behind & 97\% & 99\% \\
+    Mean gap along the motion (px) & $-0.50$ & $-1.34$ \\
+    Mean gap along the motion (\% of motion) & $-5.7$ & $-17.1$ \\
+    Mean gap across the motion (px) & $+0.01$ & $+0.03$ \\
+    \midrule
+    Full turn, 1-frame steps (true $360^\circ$) & $341.7^\circ$ & $303.2^\circ$ \\
+    Full turn, 2\,s steps (true $360^\circ$) & $360.7^\circ$ & $363.9^\circ$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}

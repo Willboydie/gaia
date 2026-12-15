@@ -1,0 +1,17 @@
+{
+ "video": "arducam_20261203_132427_818.mp4",
+ "fps": 30.00003000003,
+ "focal_px": 800.0,
+ "focal_assumed": true,
+ "gap_s": 2.0,
+ "gap_frames": 60,
+ "n_points": 300,
+ "n_replace": 1,
+ "birth_inset_px": 50.0,
+ "inner": 0.7,
+ "similarity_period_s": 464.7664949324523,
+ "cores": 24,
+ "frames_done": 13944,
+ "frames_expected": 13944,
+ "elapsed_s": 784.648802199983
+}

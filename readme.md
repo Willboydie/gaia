@@ -35,6 +35,8 @@ python take_photo.py
 python take_photo.py -shots 4 -interval 100
 python take_photo.py -video 5
 python take_photo.py -video 5 -fps 60
+python take_photo.py -exposure -6
+python take_photo.py -video 5 -exposure -8
 ```
 
 | Option | Default | Meaning |
@@ -43,6 +45,23 @@ python take_photo.py -video 5 -fps 60
 | `-interval` | 0 | Pause between photos, in milliseconds. Ignored for a single photo. |
 | `-video` | none | Record this many seconds instead of taking photos. |
 | `-fps` | 30 | Video frame rate, from 15 to 100. Only with `-video`. |
+| `-exposure` | unchanged | Manual exposure in log2 seconds. Works with photos or video. |
+
+`-exposure` needs OpenCV (`opencv-python` in `requirements.txt`). The shutter time is `2` to the power of the value. This camera accepts **-13** through **-1**.
+
+| Value | Shutter |
+|---|---|
+| `-13` | 1/8192 s |
+| `-10` | 1/1024 s |
+| `-8` | 1/256 s |
+| `-6` | 1/64 s |
+| `-4` | 1/16 s |
+| `-2` | 1/4 s |
+| `-1` | 1/2 s |
+
+The camera keeps that exposure after the script exits. Omit `-exposure` to leave the current setting alone.
+
+A video is recorded from the same open camera that was given the exposure. Auto-exposure would otherwise pull a clip back to one brightness within the first second, which is why a still can show the change while a video does not.
 
 Photo options and `-video` cannot be combined. `-fps` without `-video` is an error.
 

@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Globe rotation error analysis</title>
+<meta name="claude:search" content="A technical report on where the error comes from when a spinning globe's angular velocity is measured from video with a 2 s KLT lookback and Kabsch rotation fits. It opens with a ledger of integrated-turn estimates against the true 360 degrees, then explains each diagnostic test with its method, numbers and figure. Reads like a lab write-up or an engineering error budget.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE work: a lab write-up read by the person tuning the pipeline
+   IDEA an engineering error budget: a ledger of turn totals against 360°, then one entry per test
+   PICTURE the turn ledger: every estimator's integrated turn on one scale with the 360° line
+   COLOUR white ground, near-black ink, globe orange for the along-axis estimate, plot blue for plain Kabsch
+   TYPE Inter Tight 600 headings + Inter text
+   LAYOUT finding and figures across the top, ledger full width beneath; sections stack as text beside table or figure */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111315);--ink:light-dark(#15181b,#e8eaec);--mute:light-dark(#5b6168,#9aa1a8);--rule:light-dark(#dfe2e5,#2b2f33);--panel:light-dark(#f4f5f6,#1a1d20);--or:#e07a1f;--bl:#1f77b4;--red:light-dark(#c2361f,#ff7a5c)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,4.2vw,46px);max-width:24ch}
+h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:12px}
+h3{font-size:18px;margin:22px 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+.lede{font-size:17px;margin-top:16px;max-width:78ch}
+.mute{color:var(--mute)}
+.top{border-bottom:1px solid var(--rule)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:12px;margin-top:24px}
+.figs div{border-top:3px solid var(--rule);padding-top:8px}
+.figs div.o{border-color:var(--or)}
+.figs div.b{border-color:var(--bl)}
+.figs b{display:block;font:600 clamp(24px,3vw,32px)/1.1 "Inter Tight",sans-serif;white-space:nowrap}
+.figs span{font-size:14px;color:var(--mute)}
+.ledger{margin-top:28px}
+.lrow{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 6.5em;align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid var(--rule)}
+.lrow .lab{font-size:15px;line-height:1.3}
+.lrow .lab small{display:block;color:var(--mute);font-size:13px}
+.track{position:relative;height:26px}
+.track .t360{position:absolute;top:-8px;bottom:-8px;width:2px;background:var(--ink)}
+.track .seg{position:absolute;top:12px;height:2px}
+.track .dot{position:absolute;top:6px;width:14px;height:14px;border-radius:50%;margin-left:-7px}
+.lrow .val{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:15px}
+.lrow .val small{display:block;color:var(--mute);font-size:13px}
+.axisrow{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 6.5em;gap:12px;font-size:13px;color:var(--mute)}
+.axisrow .ticks{position:relative;height:18px}
+.axisrow .ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+nav.scroll{display:flex;gap:6px 18px;flex-wrap:nowrap;overflow-x:auto;padding:12px max(5vw,16px);border-bottom:1px solid var(--rule);font-size:14px;background:var(--bg)}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;border-bottom:2px solid transparent;padding:4px 0}
+nav.scroll a:hover,nav.scroll a:focus-visible{border-color:var(--or);outline:none}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:2}}
+section{border-bottom:1px solid var(--rule)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:start}
+.how{background:var(--panel);padding:14px 16px;border-radius:6px;font-size:15px;margin:10px 0 14px}
+.how p{margin-bottom:8px}
+.how p:last-child{margin-bottom:0}
+figure{margin:8px 0 0}
+figure img{display:block;width:100%;max-width:100%;height:auto;background:#fff;border:1px solid var(--rule);border-radius:4px}
+figcaption{font-size:14px;color:var(--mute);margin-top:6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:6px 0 4px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+th{font-weight:600;font-size:14px;color:var(--mute)}
+td{font-variant-numeric:tabular-nums}
+tr.hi td{font-weight:600}
+td.o{color:var(--or)}
+code{font-size:14px;overflow-wrap:anywhere;background:var(--panel);padding:1px 4px;border-radius:3px}
+pre{overflow-x:auto;background:var(--panel);padding:12px 14px;border-radius:6px;font-size:14px;line-height:1.5}
+.stackbar{display:flex;height:30px;border-radius:4px;overflow:hidden;margin:6px 0 4px}
+.stackbar i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;border-radius:2px;display:inline-block}
+ol.rank{padding-left:1.3em;max-width:78ch}
+ol.rank li{margin-bottom:10px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.lrow,.axisrow{grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 5em;gap:8px}.lrow .lab small{display:none}table{font-size:13px}th,td{padding:5px 4px}}
+</style>
+</head>
+<body>
+
+<header class="band top">
+<div class="wrap">
+<h1>The plain Kabsch pipeline reads 370.7° for a 360° turn. Off-axis motion is most of that.</h1>
+<p class="lede">One full turn of <code>full_rotation.mp4</code> (13,944 frames, 464.77 s at 30 fps, true rate 0.775 °/s), tracked with the 2 s KLT lookback, the AOTracker centre and a plain unweighted Kabsch fit per frame. The camera is the right-camera calibration from 640×480 photos, mapped to the 1280×800 video as a 4:3 centre crop scaled by 5/3: f (882.6, 883.5) px, principal point (738.1, 381.6), distortion unchanged. If only the rotation about the spin axis is kept, the total comes within 2.3°. Using the limb-measured radius as well brings it within 0.2°.</p>
+<div class="figs">
+  <div class="b"><b>370.69°</b><span>plain Kabsch, +10.69° (+3.0%)</span></div>
+  <div class="o"><b>357.67°</b><span>axis fit, −2.33° (−0.65%)</span></div>
+  <div class="o"><b>359.83°</b><span>axis fit + limb radius, −0.17°</span></div>
+  <div><b>0.132 → 0.114</b><span>2 s rate RMS error, °/s</span></div>
+  <div><b>29 ms</b><span>per frame, 13,944 frames</span></div>
+</div>
+
+<div class="ledger" id="ledger" aria-label="Integrated turn of each estimator against 360 degrees"></div>
+<p class="mute" style="margin-top:10px;font-size:14px">Each row is one estimator integrated over the turn: its 2 s angle at frame 60, then the sum of its 2 s rates divided by 30. The black line is the true 360°.</p>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#setup">Setup</a><a href="#estimators">Three estimators</a><a href="#offaxis">Off-axis vs centre</a><a href="#motion">Centre motion</a><a href="#smoothing">Smoothing</a><a href="#radius">Radius and limb</a><a href="#camera">Camera model</a><a href="#shape">Globe shape</a><a href="#prediction">Prediction and RANSAC</a><a href="#drift">Drift</a><a href="#budget">Rate budget</a><a href="#ranking">Ranking</a><a href="#files">Files</a>
+</nav>
+
+<section class="band" id="setup"><div class="wrap two">
+<div>
+<h2>Every test re-scores the same saved pairs</h2>
+<p>The lookback saves, for every frame <i>t</i>, up to 300 pairs of unit vectors on the sphere: where a surface point was 2 s earlier (<code>pair0</code>) and where it is now (<code>pair1</code>). It also saves the centre (<code>cx, cy</code>) and radius it used. Those vectors are enough to rerun any fit without decoding the video again.</p>
+<p>To try another centre, radius or camera, each vector is first turned back into its pixel. Add the sphere centre <code>C</code> (built exactly as the lookback builds it: the undistorted ray through the centre pixel, divided by sin α with α = atan(r / f<sub>x</sub>)), and project with <code>cv2.projectPoints</code> through K and the distortion. The pixel is then lifted again with the new parameters: undistort, intersect the ray with the unit sphere, take the near hit.</p>
+</div>
+<div>
+<div class="how">
+<p><b>Check.</b> Lifting the rebuilt pixels with the original camera reproduces the saved vectors to within 0.017° at worst, the residual of the iterative undistortion. So any change in the results comes from the parameter changed, not from the round trip.</p>
+<p><b>Truth.</b> 360° in 464.77 s, from the image-similarity return of the globe. Totals are judged against that. Rates are judged against the constant 0.775 °/s, which assumes the motor is steady: if it isn't, part of the rate error below is real.</p>
+<p><b>Data.</b> 13,943 frames have a fit; the median frame has 291 of 300 points alive.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="estimators"><div class="wrap two">
+<div>
+<h2>Three ways to read a turn from one rotation</h2>
+<p>Each frame's Kabsch fit gives a rotation <code>R</code> taking <code>pair0</code> onto <code>pair1</code>. Write it as a rotation vector <code>v</code>: its direction is the axis, its length the angle.</p>
+<div class="how">
+<p><b>Unsigned</b> = |v|, the angle of <code>R</code>. This is what the pipeline integrates.</p>
+<p><b>Signed</b> = v · a, where <code>a</code> is the mean of v over the turn, normalised: the spin axis.</p>
+<p><b>Axis fit</b> = the one angle θ about <code>a</code> that best maps the pairs, in closed form: θ = atan2(Σ a·(p × q), Σ (p·q − (p·a)(q·a))).</p>
+</div>
+<p>Any rotation about a different axis adds to |v| in quadrature, so the unsigned angle is always at least the signed one. Their difference measures the off-axis rotation in the data.</p>
+</div>
+<div>
+<div class="scroll"><table>
+<thead><tr><th>Raw pairs</th><th>Turn</th><th>Error</th></tr></thead>
+<tbody>
+<tr><td>Unsigned (plain Kabsch)</td><td>370.69°</td><td>+10.69°</td></tr>
+<tr><td>Signed</td><td>357.66°</td><td>−2.34°</td></tr>
+<tr class="hi"><td>Axis fit</td><td class="o">357.67°</td><td class="o">−2.33°</td></tr>
+</tbody></table></div>
+<p style="margin-top:12px">The spin axis in camera coordinates is (−0.137, 0.880, 0.454), so it's mostly image-vertical and tilted 27° toward the camera. The off-axis part of each 2 s rotation has a median of 0.351° (95th percentile 0.679°), against a true 2 s turn of 1.55°. Its median tilt from the spin axis is 12.4°. Signed and axis fit agree to 0.01°, so either can stand in for the other.</p>
+<p><b>Meaning:</b> 13.0° of the plain Kabsch total is rotation that isn't about the spin axis. Measuring along the axis removes it.</p>
+</div>
+</div></section>
+
+<section class="band" id="offaxis"><div class="wrap">
+<h2>The off-axis rotation is almost exactly a linear function of how the centre moved</h2>
+<div class="two">
+<div>
+<div class="how">
+<p><b>Method.</b> Split each frame's rotation vector into three parts: along the spin axis <code>a</code>, and along two directions across it (<code>e1 = a × z</code>, <code>e2 = a × e1</code>). Regress each part, in degrees, on the change over the same 2 s window in centre x, centre y and radius (Δcx, Δcy, Δr, in px), plus a constant.</p>
+<p><b>Expectation.</b> A centre that moves by 1 px, with the globe itself not moving, shifts every lifted point by about 1/r rad. That is 0.209° at r = 273.9 px.</p>
+</div>
+<p>The centre moves a median 3.55 px over 2 s (95th percentile 6.59 px), so this term matters.</p>
+</div>
+<div class="scroll"><table>
+<thead><tr><th>Component</th><th>R²</th><th>Std before</th><th>Std after</th><th>°/px Δcx</th><th>°/px Δcy</th><th>°/px Δr</th></tr></thead>
+<tbody>
+<tr class="hi"><td>Off-axis e2</td><td>0.991</td><td>0.385°</td><td>0.037°</td><td>−0.089</td><td>−0.036</td><td>−0.002</td></tr>
+<tr class="hi"><td>Off-axis e1</td><td>0.859</td><td>0.127°</td><td>0.048°</td><td>−0.017</td><td>+0.075</td><td>+0.210</td></tr>
+<tr><td>Along the axis</td><td>0.362</td><td>0.282°</td><td>0.225°</td><td>+0.043</td><td>+0.005</td><td>−0.008</td></tr>
+</tbody></table></div>
+</div>
+<figure><img src="off_axis.jpg" alt="Three hexbin panels: measured rotation component against the value predicted from the centre change. Off-axis e2 lies on the diagonal with R squared 0.99, e1 with 0.86, the along-axis component in diagonal stripes with 0.36." loading="lazy">
+<figcaption>Each panel plots one rotation component against the value the centre change predicts. Both off-axis components lie on the diagonal. The along-axis panel breaks into stripes: these are stretches of the turn at different average speeds, so its R² of 0.36 is partly two slow trends lining up. Don't use it as a correction.</figcaption></figure>
+<p style="margin-top:14px"><b>Meaning:</b> once the centre change is regressed out, the median off-axis rotation falls from 0.351° to 0.049°. The off-axis part therefore has almost nothing to do with tracking noise: it is set by how the globe's image moved. The slopes are below the 0.209 °/px that a stationary globe with a wrong centre would give, and a radius change also tilts e1 (0.21 °/px). Both fit a globe that really moves and tilts as it does so, for example a suspended globe swinging slightly. These pairs can't separate that from a centre that partly lags the real motion. Either way, it lies off the spin axis, and the axis fit ignores it.</p>
+</div></section>
+
+<section class="band" id="motion"><div class="wrap two">
+<div>
+<h2>The centre oscillates with a 26 s period</h2>
+<div class="how">
+<p><b>Method.</b> Take the tracked cx, cy and radius over the turn, remove a 60 s moving average, and find the strongest period between 0.5 s and 120 s with a Hann-windowed FFT.</p>
+</div>
+<p>All three share one dominant period: <b>25.8 s</b>. The centre spreads 8.16 px in x (7.29 px of it above 1/60 Hz), 2.30 px in y, and the radius 0.87 px, so the globe also moves toward and away from the camera.</p>
+<p>A simple pendulum with a 25.8 s period would need a 165 m cable, so this is not a plain swing. It may be a slow wobble of the suspension, or a mode of the mount. The earlier FFT of the 2 s rate already showed a 25.7 s peak.</p>
+</div>
+<div>
+<figure><img src="rate.jpg" alt="Per-frame 2 s rate error over the turn for plain Kabsch (blue) and the axis fit (orange), with 30 s moving averages. The blue trace carries a sawtooth of about 0.15 degrees per second every 26 s that the orange trace lacks." loading="lazy">
+<figcaption>2 s rate minus 0.775 °/s. Plain Kabsch (blue) carries a ~26 s sawtooth of about ±0.1 to 0.15 °/s. The axis fit (orange) doesn't. Both share the slow wave over the whole turn, covered under Drift below.</figcaption></figure>
+</div>
+</div></section>
+
+<section class="band" id="smoothing"><div class="wrap two">
+<div>
+<h2>Smoothing the centre doesn't help, and fixing it hurts</h2>
+<div class="how">
+<p><b>Method.</b> Re-lift the pairs with cx, cy (and optionally the radius) replaced by a centred moving average over 0.5 s, 2 s and 10 s, or by their mean over the whole turn.</p>
+</div>
+<p>Up to 2 s, nothing changes: the tracker centre has little frame-to-frame jitter to remove. Longer windows stop following the 26 s motion, and the unsigned total climbs to 424° when the centre is held fixed. The axis fit barely moves (357.2° to 359.0°), because what changes is off-axis.</p>
+<p><b>Meaning:</b> the tracker's per-frame centre should be kept as it is: the motion it follows is real.</p>
+</div>
+<div class="scroll"><table>
+<thead><tr><th>Centre used</th><th>Unsigned</th><th>Axis fit</th><th>Off-axis median</th></tr></thead>
+<tbody>
+<tr class="hi"><td>Raw, per frame</td><td>370.69°</td><td>357.67°</td><td>0.351°</td></tr>
+<tr><td>0.5 s average</td><td>370.67°</td><td>357.66°</td><td>0.351°</td></tr>
+<tr><td>2 s average</td><td>370.85°</td><td>357.60°</td><td>0.355°</td></tr>
+<tr><td>10 s average</td><td>377.09°</td><td>357.18°</td><td>0.447°</td></tr>
+<tr><td>Whole-turn mean</td><td>424.10°</td><td>358.97°</td><td>0.755°</td></tr>
+<tr><td>10 s, radius too</td><td>376.99°</td><td>357.17°</td><td>0.446°</td></tr>
+<tr><td>Whole turn, radius too</td><td>423.42°</td><td>358.98°</td><td>0.751°</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" id="radius"><div class="wrap">
+<h2>Radius sets the scale, and the limb measurement removes most of the axis fit's shortfall</h2>
+<div class="two">
+<div>
+<div class="how">
+<p><b>Sweep.</b> Re-lift with the tracker radius scaled from 0.95 to 1.05. Near the disc centre a point's angle is roughly its pixel offset divided by r, so the total scales about as 1/r.</p>
+<p><b>Limb measurement.</b> On 120 frames spread over the turn, cast 360 rays from the tracker centre and find the limb on each. The limb is the first colour step outward that lasts 2–6 px on both sides; that rule rejects thin cracks on the globe and the beam behind its overexposed underside. Fit a circle, an ellipse and a sphere silhouette (cone) to the edge points, with the calibrated camera.</p>
+</div>
+<div class="scroll"><table>
+<thead><tr><th>Radius</th><th>Unsigned</th><th>Axis fit</th></tr></thead>
+<tbody>
+<tr><td>× 0.95</td><td>396.88°</td><td>383.60°</td></tr>
+<tr><td>× 0.98</td><td>380.61°</td><td>367.48°</td></tr>
+<tr><td>× 0.99</td><td>375.57°</td><td>362.49°</td></tr>
+<tr class="hi"><td>× 1.00 (tracker)</td><td>370.69°</td><td>357.67°</td></tr>
+<tr><td>× 1.01</td><td>365.98°</td><td>353.02°</td></tr>
+<tr><td>× 1.02</td><td>361.43°</td><td>348.53°</td></tr>
+<tr><td>× 1.05</td><td>348.61°</td><td>335.90°</td></tr>
+</tbody></table></div>
+<p style="margin-top:10px">Each 1% of radius moves the total by about 1.3%. The axis fit hits 360° at a radius × 0.9952, and plain Kabsch at × 1.0232.</p>
+</div>
+<div>
+<figure><img src="limb.jpg" alt="A video frame with the tracker circle in green, the fitted sphere silhouette in magenta and the edge points in red, with four zoomed crops of the limb." loading="lazy">
+<figcaption>Frame 5,660: tracker circle in green, fitted sphere silhouette in magenta, edge points in red. Below are the right, top, left and bottom limb at 4× zoom.</figcaption></figure>
+<div class="scroll"><table>
+<thead><tr><th>Limb vs tracker, 120 frames</th><th>Median</th><th>IQR</th></tr></thead>
+<tbody>
+<tr><td>Circle radius / tracker</td><td>1.000</td><td>1.000–1.001</td></tr>
+<tr><td>Ellipse mean semi-axis / tracker</td><td>1.000</td><td>0.999–1.000</td></tr>
+<tr class="hi"><td>Cone radius / tracker</td><td>0.996</td><td>0.995–0.996</td></tr>
+<tr><td>Cone centre − tracker</td><td colspan="2">+5.3 px x, +1.6 px y</td></tr>
+</tbody></table></div>
+</div>
+</div>
+<div class="scroll"><table>
+<thead><tr><th>Pairs lifted with the measured limb</th><th>Unsigned</th><th>Axis fit</th></tr></thead>
+<tbody>
+<tr><td>Tracker radius and centre</td><td>370.69°</td><td>357.67°</td></tr>
+<tr class="hi"><td>Cone radius, interpolated over the turn</td><td>372.91°</td><td class="o">359.83°</td></tr>
+<tr><td>Cone radius and cone centre</td><td>375.91°</td><td>360.87°</td></tr>
+</tbody></table></div>
+<p style="margin-top:12px"><b>Meaning:</b> the tracker's ellipse matches the visible outline almost exactly, but the sphere that projects to that outline under perspective has a radius 0.4% smaller (1.2 px). Lifting with that radius puts the axis fit at 359.83°. Moving the centre to the cone's as well adds another 1.0°, overshooting to 360.87°. The tracker uses the ellipse centre as the sphere centre ray, which is slightly off under perspective, but the cone centre comes from a noisier fit, so the centre is uncertain to about 1°.</p>
+</div></section>
+
+<section class="band" id="camera"><div class="wrap two">
+<div>
+<h2>The camera model is a smaller lever than the radius, and the crop mapping holds up</h2>
+<div class="how">
+<p><b>Method.</b> Re-lift with f<sub>x</sub> and f<sub>y</sub> scaled about the principal point. Then try the other 640×480 mapping (640×400 binned mode with 40 px bars, K × 2), zero distortion, and the principal point moved to the image centre.</p>
+</div>
+<p>A 10% focal change moves the total by about 3%, far less than the same change in radius. The axis fit hits 360° at a focal scale of 1.027 (about 907 px). The ×2 mapping puts the axis fit 11.7° over and plain Kabsch 26° over, so the crop mapping is the more consistent one. Distortion is negligible (0.3°). Moving the principal point to the image centre adds 2.4° to the axis fit.</p>
+<figure><img src="sweep.jpg" alt="Two line charts: integrated turn against radius scale and against focal length scale, for unsigned, signed and axis-fit estimators, with a dashed line at 360 degrees." loading="lazy">
+<figcaption>Integrated turn against radius scale (left) and focal scale (right). The signed and axis-fit lines overlap.</figcaption></figure>
+</div>
+<div class="scroll"><table>
+<thead><tr><th>Camera</th><th>Unsigned</th><th>Axis fit</th></tr></thead>
+<tbody>
+<tr><td>Focal × 0.90 (794 px)</td><td>360.27°</td><td>348.17°</td></tr>
+<tr><td>Focal × 0.95 (838 px)</td><td>365.70°</td><td>353.12°</td></tr>
+<tr><td>Focal × 0.98 (865 px)</td><td>368.74°</td><td>355.89°</td></tr>
+<tr class="hi"><td>Crop mapping (883 px)</td><td>370.69°</td><td>357.67°</td></tr>
+<tr><td>Focal × 1.02 (900 px)</td><td>372.58°</td><td>359.40°</td></tr>
+<tr><td>Focal × 1.05 (927 px)</td><td>375.30°</td><td>361.89°</td></tr>
+<tr><td>Focal × 1.10 (971 px)</td><td>379.55°</td><td>365.79°</td></tr>
+<tr><td>×2 mapping (1059 px)</td><td>386.16°</td><td>371.68°</td></tr>
+<tr><td>No distortion</td><td>370.39°</td><td>357.37°</td></tr>
+<tr><td>Principal point at image centre</td><td>372.42°</td><td>360.05°</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" id="shape"><div class="wrap two">
+<div>
+<h2>The globe is slightly flattened along its spin axis</h2>
+<div class="how">
+<p><b>Method.</b> Fit an ellipse to the limb points with outlier rejection, on 120 frames. Record the axis ratio and the direction of the long axis, and compare that direction with the projected spin axis.</p>
+</div>
+<p>The outline is an ellipse, not a circle: the long axis is 2.64% longer (IQR 1.025–1.027), and an ellipse fits the edge to 1.06 px RMS against 3.56 px for a circle. The long axis sits at 8.9° ± 1.7° from image x on every sampled frame, and the direction perpendicular to the projected spin axis is 7.3°.</p>
+</div>
+<div>
+<p>A globe flattened along its spin axis looks the same at every angle of the turn, so its outline stays fixed with the long axis across the spin axis. That is what the frames show. Allowing for the 27° tilt of the axis toward the camera, the polar radius is about 3% shorter than the equatorial one.</p>
+<p>Earlier this ellipse was read as non-square pixels. The calibration rules that out (f<sub>x</sub>/f<sub>y</sub> = 0.999), and squeezing the pixels round as if they were stretched moves the axis fit away from 360°, to 353.8°.</p>
+<p><b>Meaning:</b> the sphere model is about 3% wrong in shape. Points on the inner 70% of the disc sit mostly at mid latitudes, so the effect on the turn is small but not zero. A spheroid lift is a possible refinement.</p>
+</div>
+</div></section>
+
+<section class="band" id="prediction"><div class="wrap two">
+<div>
+<h2>At 2 px and 95%, RANSAC never runs. Only the prediction step adds error.</h2>
+<div class="how">
+<p><b>Method.</b> Run the agreement pipeline on the pairs with a 2 px gate and 95% agreement. A frame keeps the predicted rotation if at least 95% of pairs land within 2 px of it; otherwise up to 50 two-point RANSAC samples run. Three predictions are compared:</p>
+<ul>
+<li><b>Advance</b>: the old one, previous rotation turned further by ω Δt every frame.</li>
+<li><b>Window</b>: the same rate over the current window, which is the previous rotation unchanged once the window is 2 s.</li>
+<li><b>Refit</b>: the window prediction refitted by Kabsch on its inliers.</li>
+</ul>
+</div>
+</div>
+<div>
+<div class="scroll"><table>
+<thead><tr><th>Prediction</th><th>Turn</th><th>Error</th><th>Rate RMS</th><th>Kept</th><th>RANSAC</th></tr></thead>
+<tbody>
+<tr><td>Advance</td><td>412.23°</td><td>+52.23°</td><td>0.185</td><td>12,960</td><td>982</td></tr>
+<tr><td>Window</td><td>373.13°</td><td>+13.13°</td><td>0.136</td><td>13,891</td><td>51</td></tr>
+<tr class="hi"><td>Refit</td><td>370.69°</td><td>+10.69°</td><td>0.132</td><td>13,942</td><td>0</td></tr>
+</tbody></table></div>
+<p style="margin-top:12px">Rate RMS is in °/s. Advancing a rotation that already covers a fixed 2 s window adds turn on every kept frame, and that compounds to +52°. The window prediction keeps a stale rotation for up to a few frames (+2.4° over plain). With refit, every frame passes the gate, no RANSAC runs, and the result equals plain Kabsch to the hundredth of a degree.</p>
+<p><b>Meaning:</b> with this camera there are no outliers for RANSAC to catch at 2 px. The robust machinery costs time and adds nothing. All the error lives in the geometry and the estimator.</p>
+</div>
+</div></section>
+
+<section class="band" id="drift"><div class="wrap two">
+<div>
+<h2>The axis fit has no trend over the turn. What's left is a slow wave.</h2>
+<div class="how">
+<p><b>Method.</b> Integrate each estimator frame by frame, subtract the constant 360° line, and fit a constant, a straight line, and once- and twice-per-turn sinusoids by least squares.</p>
+</div>
+<p>The trend is the part that decides the full-turn error. A complete sinusoid integrates to zero over a turn, so the waves set the per-frame error, not the total.</p>
+<div class="scroll"><table>
+<thead><tr><th>Series</th><th>End</th><th>Trend / turn</th><th>1 / turn</th><th>2 / turn</th><th>Rest RMS</th></tr></thead>
+<tbody>
+<tr><td>Plain Kabsch (= refit)</td><td>+10.69°</td><td>+13.04°</td><td>7.60°</td><td>2.79°</td><td>0.84°</td></tr>
+<tr class="hi"><td>Axis fit</td><td>−2.33°</td><td class="o">−0.18°</td><td>9.10°</td><td>2.97°</td><td>0.80°</td></tr>
+<tr><td>Window prediction</td><td>+13.13°</td><td>+14.60°</td><td>9.71°</td><td>2.65°</td><td>0.87°</td></tr>
+<tr><td>Advance prediction</td><td>+52.23°</td><td>+54.69°</td><td>7.63°</td><td>2.77°</td><td>0.85°</td></tr>
+</tbody></table></div>
+</div>
+<div>
+<figure><img src="drift.jpg" alt="Running angle minus the constant 360 degree line over the turn for five series, with dashed fits. The axis fit dips to about minus 20 degrees near 230 seconds and ends near minus 2." loading="lazy">
+<figcaption>Running angle minus the 360° line. Plain Kabsch is hidden under the refit line. The plain, window and axis-fit series dip to between −11° and −20° near 230 s and recover: the turn runs slow for the first half and fast for the second.</figcaption></figure>
+<p style="margin-top:12px"><b>Meaning:</b> the axis fit's −2.3° comes from where the wave happens to end, not from a steady bias. The wave's amplitude (9°) is the largest feature of the running angle. It is the same in every estimator, so the estimator isn't causing it.</p>
+</div>
+</div></section>
+
+<section class="band" id="budget"><div class="wrap">
+<h2>Per frame, the slow once- and twice-per-turn wave is 80% of the axis fit's error</h2>
+<div class="two">
+<div>
+<div class="how">
+<p><b>Method.</b> Take the 2 s rate error, ω − 0.775 °/s, over the turn. Remove its mean (bias), then fit and remove once- and twice-per-turn sinusoids. Split what remains by frequency with the FFT; by Parseval's theorem the parts sum to the whole mean square. The bands: 15–40 s (the 26 s motion), slower than 40 s, and faster than 15 s.</p>
+</div>
+<p>For plain Kabsch, the 26 s band is the largest single part (37%): the off-axis sawtooth. The axis fit cuts that band to 2% and lowers the total RMS from 0.132 to 0.114 °/s. What's left is the once- and twice-per-turn wave (56% + 24%), plus a slower remainder (14%). Fast noise under 15 s is only 4–5%.</p>
+</div>
+<div id="budget-bars"></div>
+</div>
+<p><b>Meaning:</b> the KLT and Kabsch noise per frame is already small (about 0.02–0.03 °/s). To improve the per-frame rate, the target is the slow wave. Either the motor speed really varies with orientation, in which case the measurement is right and the constant-rate truth is wrong, or something about the globe's appearance changes the measurement as it turns: texture density, the flattened shape, lighting. A second turn, or an independent rate reference such as the same features matched at half-turn spacing, would tell these apart.</p>
+</div></section>
+
+<section class="band" id="ranking"><div class="wrap">
+<h2>Ranked sources of error, and what to do next</h2>
+<ol class="rank">
+<li><b>Off-axis rotation inflating the unsigned angle: +13°/turn, and 37% of plain Kabsch's per-frame variance.</b> It follows the globe's own 26 s motion (R² 0.99). Fix: measure along the spin axis (signed projection or one-angle fit). This costs less than Kabsch.</li>
+<li><b>Slow once- and twice-per-turn rate wave: ±9° in the running angle, 80% of the axis fit's per-frame variance.</b> The estimator isn't causing it. Next: decide whether it's real motor variation or a measurement effect that depends on orientation.</li>
+<li><b>Sphere scale: 1.3% of turn per 1% of radius.</b> The perspective-correct radius is 0.4% under the tracker's. It accounts for the axis fit's remaining 2.2°. Next: lift with the cone radius and centre, and test a spheroid model for the 3% flattening.</li>
+<li><b>Camera mapping: 0.3% of turn per 1% of focal length; ×2 vs crop mapping is 14°.</b> The crop mapping is consistent with the data. Next: calibrate at 1280×800 directly to remove the mapping assumption.</li>
+<li><b>Prediction step and RANSAC: no gain with this camera.</b> At 2 px and 95%, every frame agrees. The ω Δt advance should not come back. Drop RANSAC, or keep it only as a cheap fallback.</li>
+</ol>
+</div></section>
+
+<section class="band" id="files"><div class="wrap">
+<h2>Reproduce it</h2>
+<p>From <code>final-project/</code> in PowerShell (the segmentation import crashes under Git Bash):</p>
+<pre>C:\Users\Admin\miniconda3\python.exe -m rotation.lookback --camera calibrated
+C:\Users\Admin\miniconda3\python.exe -m rotation.diagnostics
+C:\Users\Admin\miniconda3\python.exe -m rotation.limb_radius --n 120</pre>
+<div class="scroll"><table>
+<thead><tr><th>Output</th><th>Path under rotation/out/</th></tr></thead>
+<tbody>
+<tr><td>Lookback pairs, centre, rates</td><td><code>lookback/full_rotation_w2s_calibrated.npz</code></td></tr>
+<tr><td>All numbers on this page</td><td><code>diagnostics/full_rotation_calibrated_diagnostics.json</code></td></tr>
+<tr><td>Limb measurements and re-scores</td><td><code>diagnostics/limb/full_rotation_calibrated_limb.json</code></td></tr>
+<tr><td>Figures</td><td><code>diagnostics/full_rotation_calibrated_*.png</code>, <code>diagnostics/limb/*.png</code></td></tr>
+</tbody></table></div>
+</div></section>
+
+<script>
+{
+const L = [
+  {n:"Advance prediction", s:"RANSAC 2 px, 95%", v:412.23, c:"var(--mute)"},
+  {n:"×2 camera mapping", s:"plain Kabsch, K × 2", v:386.16, c:"var(--mute)"},
+  {n:"Window prediction", s:"RANSAC 2 px, 95%", v:373.13, c:"var(--mute)"},
+  {n:"Plain Kabsch", s:"what the pipeline integrates", v:370.69, c:"var(--bl)"},
+  {n:"Axis fit", s:"one angle about the spin axis", v:357.67, c:"var(--or)"},
+  {n:"Axis fit, limb radius", s:"perspective-correct radius", v:359.83, c:"var(--or)"}
+];
+const lo = 340, hi = 420, x = v => (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo) * 100;
+const el = document.getElementById("ledger");
+const ticks = [340, 360, 380, 400, 420];
+el.innerHTML = '<div class="axisrow"><span></span><div class="ticks">' +
+  ticks.map(t => `<span style="left:${x(t)}%">${t}°</span>`).join("") + '</div><span></span></div>' +
+  L.map(r => {
+    const a = Math.min(x(360), x(r.v)), w = Math.abs(x(r.v) - x(360)), e = r.v - 360;
+    return `<div class="lrow"><div class="lab">${r.n}<small>${r.s}</small></div>` +
+      `<div class="track"><span class="t360" style="left:${x(360)}%"></span>` +
+      `<span class="seg" style="left:${a}%;width:${w}%;background:${r.c}"></span>` +
+      `<span class="dot" style="left:${x(r.v)}%;background:${r.c}"></span></div>` +
+      `<div class="val">${r.v.toFixed(2)}°<small>${e >= 0 ? "+" : "−"}${Math.abs(e).toFixed(2)}°</small></div></div>`;
+  }).join("");
+
+const parts = [
+  {k:"Bias", c:"#9aa1a8"},
+  {k:"Once per turn", c:"#b4561a"},
+  {k:"Twice per turn", c:"#f0a35e"},
+  {k:"26 s band", c:"#1f77b4"},
+  {k:"Slower than 40 s", c:"#7fb3d9"},
+  {k:"Faster than 15 s", c:"#c9ced3"}
+];
+const B = [
+  {n:"Plain Kabsch", rms:0.1318, sh:[3.1,29.1,15.7,36.7,10.2,5.3], r:[0.0232,0.0711,0.0522,0.0798,0.0420,0.0304]},
+  {n:"Axis fit", rms:0.1140, sh:[0.2,55.8,23.8,2.3,14.0,4.0], r:[0.0048,0.0852,0.0556,0.0172,0.0427,0.0228]}
+];
+document.getElementById("budget-bars").innerHTML = B.map(b =>
+  `<h3>${b.n}: ${b.rms.toFixed(3)} °/s RMS</h3><div class="stackbar" role="img" aria-label="${b.n} rate error shares">` +
+  b.sh.map((s, i) => `<i style="width:${s}%;background:${parts[i].c}" title="${parts[i].k}: ${s}%"></i>`).join("") + '</div>' +
+  '<div class="scroll"><table><thead><tr><th>Part</th><th>RMS °/s</th><th>Share</th></tr></thead><tbody>' +
+  b.sh.map((s, i) => `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${parts[i].c};margin-right:6px"></span>${parts[i].k}</td><td>${b.r[i].toFixed(4)}</td><td>${s.toFixed(1)}%</td></tr>`).join("") +
+  '</tbody></table></div>').join("");
+}
+</script>
+</body>
+</html>

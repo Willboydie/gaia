@@ -1,0 +1,97 @@
+{
+ "video": "orange_floor6_full.mp4",
+ "fps": 30.0,
+ "camera": "calibrated",
+ "K": [
+  [
+   882.6149531666666,
+   0.0,
+   738.13256475
+  ],
+  [
+   0.0,
+   883.5249072333334,
+   381.5738393666667
+  ],
+  [
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "dist": [
+  0.01343499,
+  -0.03646539,
+  0.00174531,
+  0.00294715,
+  0.0
+ ],
+ "focal_px": 882.6149531666666,
+ "fit": "Kabsch rotation vector projected on the running mean Kabsch axis (omega_deg_s); plain unweighted Kabsch angle in omega_kabsch_deg_s",
+ "centre_method": "cone",
+ "axis_window_s": null,
+ "gap_s": 2.0,
+ "gap_frames": 60,
+ "n_points": 300,
+ "inner": 0.7,
+ "similarity_period_s": 425.3694709418427,
+ "cores": 24,
+ "frames_done": 12762,
+ "frames_expected": 12762,
+ "elapsed_s": 420.9526155000003,
+ "timing_ms": [
+  {
+   "section": "segmentation and centre",
+   "mean_ms": 10.195592454161812,
+   "share_pct": 31.591204930178513
+  },
+  {
+   "section": "centre (cone) and disc",
+   "mean_ms": 1.009762247298188,
+   "share_pct": 3.1287643389603437
+  },
+  {
+   "section": "KLT, 2 s lookback",
+   "mean_ms": 15.933062270801832,
+   "share_pct": 49.36884615829581
+  },
+  {
+   "section": "Kabsch and projection",
+   "mean_ms": 0.9156042156419976,
+   "share_pct": 2.837014184445415
+  },
+  {
+   "section": "replace lost points",
+   "mean_ms": 4.219494420936229,
+   "share_pct": 13.074170388119926
+  }
+ ],
+ "accuracy": {
+  "ground_truth": "one full turn, 360\u00b0 in the similarity period",
+  "similarity_period_s": 425.3694709418427,
+  "angle_deg": 363.10241043064894,
+  "angle_error_deg": 3.102410430648945,
+  "implied_period_s": 421.7350398677982,
+  "period_error_pct": -0.8544174705338403,
+  "omega_mean_deg_s": 0.8553040975702199,
+  "omega_truth_deg_s": 0.8463230781534388,
+  "omega_rms_error_deg_s": 0.23977371129862565,
+  "kabsch_angle_deg": 365.43595986338863,
+  "kabsch_angle_error_deg": 5.435959863388632,
+  "kabsch_omega_rms_error_deg_s": 0.23626014151192928,
+  "whole_turn_projection_angle_deg": 363.0907087210626,
+  "whole_turn_projection_angle_error_deg": 3.090708721062583,
+  "whole_turn_projection_omega_rms_error_deg_s": 0.23981287788568897,
+  "spin_axis_final": [
+   -0.011915444837410069,
+   0.9926684989320665,
+   -0.12027997922465926
+  ],
+  "spin_axis_drift_deg": 13.409023753058332,
+  "centre_px_std": [
+   2.2668721898140145,
+   0.2557283176593295
+  ],
+  "radius_px_median": 231.1786955966635
+ }
+}

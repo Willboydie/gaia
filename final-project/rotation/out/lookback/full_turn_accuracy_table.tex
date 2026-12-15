@@ -1,0 +1,16 @@
+% Needs \usepackage{booktabs}
+\begin{table}[htbp]
+  \centering
+  \caption{Accuracy of the rotation pipeline over one full turn of each recording. The true period is the time for the globe to return to its starting view, found by image similarity. The implied rotation is the angle measured over that period (true value $360^\circ$), and the implied period is the time for $360^\circ$ at the measured mean rate.}
+  \label{tab:full-turn-accuracy}
+  \begin{tabular}{lrrrrrr}
+    \toprule
+    & & \multicolumn{2}{c}{Implied rotation} & \multicolumn{3}{c}{Implied period} \\
+    \cmidrule(lr){3-4} \cmidrule(lr){5-7}
+    Recording & True period (s) & Angle ($^\circ$) & Error ($^\circ$) & Period (s) & Error (s) & Error (\%) \\
+    \midrule
+    \texttt{full\_rotation} & 464.77 & 360.40 & $+0.40$ & 464.25 & $-0.51$ & $-0.11$ \\
+    \texttt{orange\_floor6\_full} & 425.37 & 363.10 & $+3.10$ & 421.74 & $-3.63$ & $-0.85$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}

@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Axis fit vs projection</title>
+<meta name="claude:search" content="A technical explainer comparing two ways of reading a spinning globe's spin rate from a per-frame Kabsch rotation: a one-angle fit about the spin axis and a projection of the rotation vector onto that axis. It shows both are weighted sums of the same rotation, why the one-angle fit amplifies sideways sway when the camera looks nearly along the spin axis, why it suppresses sway about the line of sight in another view, and reports the full-turn result. Reads like an engineering note with charts and a derivation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE work: an engineering note for the person who owns the pipeline
+   IDEA a derivation sheet: the finding, the one curve that explains it, then each step with its check
+   PICTURE each estimator's weight on twirl and on slide against the axis-to-line-of-sight angle, the three views marked
+   COLOUR white ground, near-black ink, globe orange for the projection, steel blue for the axis fit
+   TYPE Inter Tight 600 headings + Inter text
+   LAYOUT finding and figures across the top, the curve full width; sections pair text with a drawing or table */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111315);--ink:light-dark(#15181b,#e8eaec);--mute:light-dark(#5b6168,#9aa1a8);--rule:light-dark(#dfe2e5,#2b2f33);--panel:light-dark(#f4f5f6,#1a1d20);--or:#e07a1f;--bl:light-dark(#2a6fb0,#6aa8e0);--grid:light-dark(#eceef0,#23272b)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,4.2vw,46px);max-width:26ch}
+h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:12px}
+h3{font-size:17px;margin:18px 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+.lede{font-size:17px;margin-top:16px;max-width:80ch}
+.mute{color:var(--mute)}
+.top{border-bottom:1px solid var(--rule)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(12em,1fr));gap:12px;margin-top:24px}
+.figs div{border-top:3px solid var(--rule);padding-top:8px}
+.figs div.o{border-color:var(--or)}
+.figs div.b{border-color:var(--bl)}
+.figs b{display:block;font:600 clamp(22px,2.8vw,30px)/1.15 "Inter Tight",sans-serif;white-space:nowrap}
+.figs span{font-size:14px;color:var(--mute)}
+nav.scroll{display:flex;gap:6px 18px;flex-wrap:nowrap;overflow-x:auto;padding:12px max(5vw,16px);border-bottom:1px solid var(--rule);font-size:14px;background:var(--bg)}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;border-bottom:2px solid transparent;padding:4px 0}
+nav.scroll a:hover,nav.scroll a:focus-visible{border-color:var(--or);outline:none}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:2}}
+section{border-bottom:1px solid var(--rule)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:start}
+.how{background:var(--panel);padding:14px 16px;border-radius:6px;font-size:15px;margin:10px 0 14px}
+.how p{margin-bottom:8px}
+.how p:last-child{margin-bottom:0}
+.eq{font-family:"Cambria Math","STIX Two Math",Georgia,serif;font-size:18px;background:var(--panel);padding:10px 14px;border-radius:6px;margin:8px 0 12px;overflow-x:auto;white-space:nowrap}
+.eq .n{font-family:Inter,sans-serif;font-size:13px;color:var(--mute);margin-left:12px}
+var{font-family:"Cambria Math","STIX Two Math",Georgia,serif;font-style:italic}
+b var{font-weight:700}
+.fig{position:relative;min-height:340px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig.hero{min-height:380px;margin-top:22px}
+.fig.small{min-height:250px}
+svg text{font:13px Inter,sans-serif;fill:var(--mute)}
+svg text.lab{fill:var(--ink);font-weight:500}
+svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin:8px 0 0}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:18px;height:3px;border-radius:2px;display:inline-block}
+.fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:6px}
+.fields figure{margin:0}
+.fields svg{display:block;width:100%;height:auto}
+.fields figcaption{font-size:14px;color:var(--mute);margin-top:4px}
+.fields figcaption b{color:var(--ink);font-weight:600}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:6px 0 4px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+th{font-weight:600;font-size:14px;color:var(--mute)}
+td{font-variant-numeric:tabular-nums}
+tr.hi td{font-weight:600}
+td.o{color:var(--or)}
+code{font-size:14px;overflow-wrap:anywhere;background:var(--panel);padding:1px 4px;border-radius:3px}
+pre{overflow-x:auto;background:var(--panel);padding:12px 14px;border-radius:6px;font-size:14px;line-height:1.5}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:5px 4px}.fields{grid-template-columns:minmax(0,1fr)}.eq{font-size:16px}}
+</style>
+</head>
+<body>
+
+<header class="band top">
+<div class="wrap">
+<h1>Both readings get spin right. They let different sway through.</h1>
+<p class="lede">Each frame, Kabsch gives the globe's 3D rotation over the last 2 s. The pipeline keeps only the spin about the running spin axis <var>a</var>, in one of two ways: the <b>projection</b> takes the Kabsch rotation's component along <var>a</var>; the <b>axis fit</b> finds the single angle about <var>a</var> that best maps the points. Pure spin gives the same answer from both. Everything else, here mostly the globe's 26 s sway, they weight differently. The projection weights by geometry alone. The axis fit also weights by how well the camera can see each rotation: it nearly ignores rotation about the line of sight and boosts rotation across it.</p>
+<p class="lede" style="margin-top:8px">From <b>floor 2</b> the sway lands across the line of sight, and the axis fit multiplies it by 1.45 against the projection's 0.33: the projection is better. On the <b>full-turn video</b> the sway lands mostly about the line of sight, and the axis fit cuts it to 0.10 against the projection's 0.51: there the axis fit is better per frame. Over a whole turn the sway averages out, and both give 357.7°.</p>
+<div class="figs">
+  <div class="o"><b>0.073 → 0.024</b><span>°/s RMS gap between floor 2 and floor 6, axis fit → projection</span></div>
+  <div class="b"><b>0.115 vs 0.140</b><span>°/s rate RMS on the full turn, axis fit vs projection</span></div>
+  <div class="o"><b>357.67°</b><span>full turn, projection (axis fit 356.46° with the same running axis)</span></div>
+  <div><b>22 ms</b><span>per frame, full turn; the projection is one dot product</span></div>
+</div>
+<div class="fig hero"><svg id="wts" role="img" aria-label="How much each estimator passes rotation about the line of sight and rotation across it, against the angle between spin axis and line of sight, with the three views marked"></svg></div>
+<div class="legend"><span><i style="background:var(--or)"></i>projection</span><span><i style="background:var(--bl)"></i>axis fit</span><span><i style="background:var(--ink);height:2px"></i>solid: rotation about the line of sight (twirl)</span><span><i style="background:repeating-linear-gradient(90deg,var(--ink) 0 5px,transparent 5px 8px);height:2px"></i>dashed: rotation across it, in the axis's plane</span></div>
+<p class="mute" style="font-size:14px;margin-top:6px">How much of a unit rotation in each direction each estimator reports as spin, against β, the angle between the spin axis and the line of sight. Both satisfy weight(twirl) × cos β + weight(across) × sin β = 1, so true spin always comes out at full size. Vertical lines mark the three videos.</p>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#two">Two readings</a><a href="#algebra">The algebra</a><a href="#cap">What the camera sees</a><a href="#views">Three views</a><a href="#floor2">Floor 2</a><a href="#noise">Noise</a><a href="#clip">The 69 s clip</a><a href="#full">Full turn</a><a href="#choose">Which to use</a><a href="#code">Code</a>
+</nav>
+
+<section class="band" id="two"><div class="wrap two">
+<div>
+<h2>Both readings start from the same pairs</h2>
+<p>For one frame, the lookback gives up to 300 pairs of unit vectors on the sphere: <var>p</var>, where a surface point was 2 s ago, and <var>q</var>, where it is now. Kabsch finds the rotation that best maps every <var>p</var> onto its <var>q</var>, and writes it as a rotation vector <var>v</var>: direction = axis, length = angle.</p>
+<p>The spin axis <var>a</var> is the running mean of all the Kabsch rotation vectors so far. Within 30 s it is less than about 1° from the axis over the whole run.</p>
+</div>
+<div>
+<div class="how">
+<p><b>Projection</b>: θ<sub>p</sub> = <var>a</var> · <var>v</var>. Kabsch fits all three axes at once; this keeps the part along <var>a</var>.</p>
+<p><b>Axis fit</b>: θ<sub>f</sub> = atan2(Σ <var>a</var>·(<var>p</var>×<var>q</var>), Σ <var>p</var>·<var>q</var> − (<var>p</var>·<var>a</var>)(<var>q</var>·<var>a</var>)). This is the one angle about <var>a</var> that best maps the pairs when no other rotation is allowed.</p>
+<p><b>Plain Kabsch</b>: |<var>v</var>|, which counts rotation about every axis.</p>
+</div>
+<p>Over the full turn, with one axis for the whole turn, the two spin readings agree to 0.02°, so they looked interchangeable. Per frame, and between views, they aren't.</p>
+</div>
+</div></section>
+
+<section class="band" id="algebra"><div class="wrap two">
+<div>
+<h2>Both are weighted sums of the same rotation; only the weights differ</h2>
+<p>Over 2 s the globe turns about 1.5°, so the small-angle form is accurate to well under 1%. Each point moves by <var>d</var> = <var>q</var> − <var>p</var> ≈ <var>ω</var> × <var>p</var>, and both fits are linear least squares built from two sums:</p>
+<div class="eq"><var>b</var> = Σ <var>p</var> × <var>d</var><span class="n">what the points did</span></div>
+<div class="eq"><var>M</var> = Σ (<var>I</var> − <var>p</var><var>p</var><sup>T</sup>)<span class="n">how much each rotation would move them</span></div>
+<p>Kabsch: <var>ω</var> = <var>M</var><sup>−1</sup><var>b</var>. Axis fit: θ<sub>f</sub> = <var>a</var><sup>T</sup><var>b</var> / <var>a</var><sup>T</sup><var>M</var><var>a</var> = <var>a</var><sup>T</sup><var>M</var><var>ω</var> / <var>a</var><sup>T</sup><var>M</var><var>a</var>. Projection: θ<sub>p</sub> = <var>a</var><sup>T</sup><var>ω</var>. So the axis fit is the projection measured with <var>M</var> as the ruler.</p>
+</div>
+<div>
+<p>Split <var>ω</var> along three camera directions: <var>u</var>, the line of sight (twirl); <var>h</var>, across <var>u</var> in the plane that holds <var>a</var> (slide); and <var>n</var>, across both. The spin axis is <var>a</var> = cos β <var>u</var> + sin β <var>h</var>, and <var>M</var> ≈ <var>N</var>[(1−λ<sub>u</sub>) <var>uu</var><sup>T</sup> + (1−λ<sub>t</sub>)(<var>I</var> − <var>uu</var><sup>T</sup>)]. Then:</p>
+<div class="eq">θ<sub>p</sub> = cos β · ω<sub>u</sub> + sin β · ω<sub>h</sub></div>
+<div class="eq">θ<sub>f</sub> = [(1−λ<sub>u</sub>) cos β · ω<sub>u</sub> + (1−λ<sub>t</sub>) sin β · ω<sub>h</sub>] / <var>D</var></div>
+<p>with <var>D</var> = (1−λ<sub>u</sub>) cos²β + (1−λ<sub>t</sub>) sin²β. Neither reads ω<sub>n</sub>. Pure spin <var>s</var> puts <var>s</var> cos β on <var>u</var> and <var>s</var> sin β on <var>h</var>, and both return exactly <var>s</var>. They differ only on rotation that isn't spin.</p>
+</div>
+</div></section>
+
+<section class="band" id="cap"><div class="wrap">
+<h2>The camera sees a small cap, so twirl barely moves it</h2>
+<div class="two">
+<div>
+<p>λ<sub>u</sub> and λ<sub>t</sub> depend only on where the tracked points are. They sit on the inner 70% of the disc, so on the sphere they lie close to the line of sight: median 20° from it in floor 2, 22° in floor 6, 95% within 33°.</p>
+<div class="scroll"><table>
+<thead><tr><th>Per point, <var>M</var>/<var>N</var></th><th>Floor 2</th><th>Full turn</th><th>Floor 6</th></tr></thead>
+<tbody>
+<tr><td>Twirl, about the line of sight: 1 − λ<sub>u</sub></td><td>0.125</td><td>0.140</td><td>0.149</td></tr>
+<tr><td>Slide, about an axis across it: 1 − λ<sub>t</sub></td><td>0.938</td><td>0.930</td><td>0.926</td></tr>
+</tbody></table></div>
+<p style="margin-top:10px">A twirl turns the cap about its middle, where points hardly move. A rotation about any axis across the line of sight slides the whole cap. So the camera sees a slide about 7× as strongly as a twirl. The axis fit inherits that: it nearly ignores twirl and amplifies slide. The projection treats the two by geometry alone.</p>
+</div>
+<div>
+<div class="fields">
+  <figure><svg id="f-twirl" viewBox="0 0 200 200" role="img" aria-label="Twirl: arrows circling the disc centre, short near the middle"></svg><figcaption><b>Twirl</b>: about the line of sight</figcaption></figure>
+  <figure><svg id="f-slide" viewBox="0 0 200 200" role="img" aria-label="Slide: parallel arrows of equal length across the disc"></svg><figcaption><b>Slide</b>: about an axis across it</figcaption></figure>
+  <figure><svg id="f-spin" viewBox="0 0 200 200" role="img" aria-label="Spin seen from floor 2: mostly twirl with a sideways drift"></svg><figcaption><b>Floor 2 spin</b>: twirl × cos 19°, slide × sin 19°</figcaption></figure>
+</div>
+<p style="margin-top:12px">From floor 2 the spin is mostly twirl, but the twirl barely moves the points. Most of what the axis fit can see of spin is its small slide. When the globe sways, that also slides the cap. With only the spin angle to adjust, the axis fit explains the sway's slide by turning the spin up, by 1.45 for each °/s of slide. Kabsch has a separate rotation for the slide, and the projection takes only sin β = 0.33 of it.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="views"><div class="wrap">
+<h2>Which reading wins depends on where the sway lands in each view</h2>
+<p>The sway shows up in Kabsch's rotation as a 15–40 s oscillation. Its size along each camera direction, times each estimator's weight, predicts how much sway each estimator reports as spin:</p>
+<div class="scroll"><table>
+<thead><tr><th>15–40 s band, °/s</th><th>β</th><th>Twirl ω<sub>u</sub></th><th>Slide ω<sub>h</sub></th><th>Other ω<sub>n</sub></th><th>Weights, projection</th><th>Weights, axis fit</th><th>In projection</th><th>In axis fit</th></tr></thead>
+<tbody>
+<tr><td>Floor 2</td><td>19°</td><td>0.008</td><td>0.051</td><td>0.093</td><td>0.94 / 0.33</td><td>0.55 / 1.45</td><td class="o">0.009</td><td>0.055</td></tr>
+<tr><td>Full turn</td><td>59°</td><td>0.157</td><td>0.021</td><td>0.048</td><td>0.51 / 0.86</td><td>0.10 / 1.10</td><td>0.064</td><td class="o">0.013</td></tr>
+<tr><td>Floor 6</td><td>87°</td><td>0.031</td><td>0.017</td><td>0.106</td><td>0.05 / 1.00</td><td>0.01 / 1.00</td><td>0.014</td><td>0.015</td></tr>
+</tbody></table></div>
+<p class="mute" style="font-size:14px">Weights are twirl / slide. Band: standard deviation after a 15 s minus 40 s moving-mean band-pass; on the short clips it covers about 5 to 20 s. Twirl and slide are partly correlated, so the estimator columns aren't simple sums of the others.</p>
+<div class="two" style="margin-top:14px">
+<div><p><b>Floor 2</b> looks up, with the axis 19° off the line of sight. The sway appears as slide (ω<sub>h</sub>, ω<sub>n</sub>), not twirl. The axis fit's slide weight of 1.45 passes it; the projection's 0.33 almost doesn't.</p></div>
+<div><p><b>Full turn</b>: the axis is 59° off the line of sight, and the sway appears mostly as twirl, 0.157 °/s. The axis fit's twirl weight of 0.10 almost blocks it; the projection's cos β = 0.51 passes half. <b>Floor 6</b> looks across the axis: neither reading sees the twirl or the other slide, so the two agree.</p></div>
+</div>
+<p>A rigid sway of a globe hanging on a vertical axis would tilt it about horizontal axes, all of them across the spin axis, and the projection would read none of it. The full-turn twirl lies along the line of sight, which is 59° off the spin axis, so it isn't such a tilt. Its source isn't settled; the moving centre entering the lift is a candidate.</p>
+</div></section>
+
+<section class="band" id="floor2"><div class="wrap">
+<h2>From floor 2 the axis fit's error is exactly the slide it lets through</h2>
+<div class="two">
+<div>
+<p>The difference between the two readings is an identity on each frame's numbers: θ<sub>f</sub> − θ<sub>p</sub> = <var>a</var><sup>T</sup><var>M</var><var>ω</var><sub>⊥</sub> / <var>a</var><sup>T</sup><var>M</var><var>a</var>, with <var>ω</var><sub>⊥</sub> the part of Kabsch's rotation that isn't along <var>a</var>. It was computed from each frame's own points and compared with the measured difference:</p>
+</div>
+<div class="scroll"><table>
+<thead><tr><th>Axis fit − projection</th><th>Floor 2</th><th>Floor 6</th></tr></thead>
+<tbody>
+<tr><td>Measured, RMS</td><td>0.072 °/s</td><td>0.0036 °/s</td></tr>
+<tr><td>From the identity, RMS</td><td>0.074 °/s</td><td>0.0036 °/s</td></tr>
+<tr class="hi"><td>Correlation</td><td>0.9999</td><td>0.999</td></tr>
+<tr><td>Off-axis rotation in Kabsch, median</td><td>0.12 °/s</td><td>0.13 °/s</td></tr>
+</tbody></table></div>
+</div>
+<div class="two" style="margin-top:18px">
+  <div><h3>Floor 2: axis 19° off the line of sight</h3><div class="fig small"><svg id="ts2" role="img" aria-label="Floor 2 rate over time, axis fit swinging around the projection"></svg></div></div>
+  <div><h3>Floor 6: axis 87° off the line of sight</h3><div class="fig small"><svg id="ts6" role="img" aria-label="Floor 6 rate over time, axis fit and projection on top of each other"></svg></div></div>
+</div>
+<div class="legend"><span><i style="background:var(--bl)"></i>axis fit</span><span><i style="background:var(--or)"></i>projection</span><span class="mute">0.5 s means, °/s against seconds; both panels share one scale</span></div>
+<p style="margin-top:14px">In floor 2 the axis fit swings ±0.1 °/s around the projection, with the sway's period. In floor 6 the two lines lie on top of each other. Both views see about the same off-axis rotation, so the floor 2 swing comes from the estimator, not from more sway. The projection traces from the two views agree to 0.024 °/s RMS per frame and 0.008 °/s over 10 s.</p>
+</div></section>
+
+<section class="band" id="noise"><div class="wrap two">
+<div>
+<h2>The projection is noisier from floor 2, but less noisy than the axis fit there</h2>
+<p>When spin barely moves the points, any estimate of it amplifies tracking noise: by √(<var>N</var> <var>a</var><sup>T</sup><var>M</var><sup>−1</sup><var>a</var>) for the projection and √(<var>N</var> / <var>a</var><sup>T</sup><var>M</var><var>a</var>) for the axis fit. Both are 1 for a view across the axis and grow as β shrinks.</p>
+<p>In theory the axis fit is the quieter of the two. In practice, from floor 2, it also passes the sway's fast jitter, so it ends up noisier.</p>
+</div>
+<div class="scroll"><table>
+<thead><tr><th></th><th>Floor 2</th><th>Floor 6</th></tr></thead>
+<tbody>
+<tr><td>Noise gain, projection</td><td>2.72</td><td>1.05</td></tr>
+<tr><td>Noise gain, axis fit</td><td>2.23</td><td>1.04</td></tr>
+<tr class="hi"><td>Measured jitter, projection</td><td class="o">0.0157 °/s</td><td>0.0076 °/s</td></tr>
+<tr><td>Measured jitter, axis fit</td><td>0.0260 °/s</td><td>0.0076 °/s</td></tr>
+<tr><td>Measured jitter, plain Kabsch</td><td>0.0171 °/s</td><td>0.0078 °/s</td></tr>
+</tbody></table>
+<p class="mute" style="font-size:14px;margin-top:6px">Jitter: standard deviation of the per-frame rate about its own 1 s moving mean, after the first 2 s.</p></div>
+</div></section>
+
+<section class="band" id="clip"><div class="wrap two">
+<div>
+<h2>Over the 69 s clip the two views agree to 0.33° with the projection</h2>
+<p>Both edits cover the same 69.3 s, synced to half a second. Each total is the 2 s angle at frame 60 plus the sum of per-frame rates ÷ 30. Floor 2 uses the left camera's calibration, floor 6 the right's. Both are mapped from 640×480 through the 4:3 crop of the 1280×800 sensor, then scaled ×1.35 with 96 px side bars.</p>
+<p>The globe slowed from about 0.80 to 0.53 °/s during the clip, and the projection follows that the same way in both views.</p>
+</div>
+<div class="scroll"><table>
+<thead><tr><th>Turn over the clip</th><th>Floor 2</th><th>Floor 6</th><th>Gap</th></tr></thead>
+<tbody>
+<tr class="hi"><td>Projection, running axis</td><td class="o">43.44°</td><td class="o">43.77°</td><td>−0.33°</td></tr>
+<tr><td>Axis fit, running axis</td><td>44.96°</td><td>43.85°</td><td>+1.11°</td></tr>
+<tr><td>Axis fit, axis of the whole clip</td><td>43.36°</td><td>43.75°</td><td>−0.39°</td></tr>
+<tr><td>Plain Kabsch</td><td>44.55°</td><td>44.95°</td><td>−0.40°</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" id="full"><div class="wrap two">
+<div>
+<h2>Full turn: the same total, but the axis fit is steadier per frame</h2>
+<p>The pipeline now reports the projection as <code>omega_deg_s</code>. Same 13,944 frames, plain Kabsch per frame, calibrated right camera, tracker centre. It gives 357.67°, the same as the whole-turn reading.</p>
+<p>The axis fit with the same running axis gives 356.46°. In the first 300 frames the running axis is up to 11° off, and the axis fit's large slide weight turns that error into 1.2° of lost turn. The projection only loses the cosine of the axis error, which is negligible.</p>
+<p>Per frame it goes the other way: the projection carries the sway's twirl (15–40 s band 0.064 °/s against 0.013), so its rate error is 0.1403 °/s against the axis fit's 0.1152.</p>
+</div>
+<div class="scroll"><table>
+<thead><tr><th>Full turn, 464.77 s</th><th>Turn</th><th>Error</th><th>Rate RMS °/s</th></tr></thead>
+<tbody>
+<tr class="hi"><td>Projection, running axis</td><td class="o">357.67°</td><td class="o">−2.33°</td><td>0.1403</td></tr>
+<tr><td>Projection, whole-turn axis</td><td>357.66°</td><td>−2.34°</td><td>0.1412</td></tr>
+<tr><td>Axis fit, running axis</td><td>356.46°</td><td>−3.54°</td><td>0.1152</td></tr>
+<tr><td>Axis fit, whole-turn axis</td><td>357.68°</td><td>−2.32°</td><td>0.1140</td></tr>
+<tr><td>Plain Kabsch</td><td>370.69°</td><td>+10.69°</td><td>0.1318</td></tr>
+</tbody></table>
+<p class="mute" style="font-size:14px;margin-top:6px">Rate RMS is against a constant 0.775 °/s, so it includes any real change in the motor's speed, which is the same for every row. 22.0 ms per frame.</p></div>
+</div></section>
+
+<section class="band" id="choose"><div class="wrap two">
+<div>
+<h2>Which to use</h2>
+<p><b>For totals and for a view looking near the spin axis, use the projection.</b> It is exact for any rotation across the spin axis, it tolerates the running axis's early error, and it is the only one of the two that makes floor 2 and floor 6 agree.</p>
+<p><b>For per-frame rate in a view where the sway shows up as twirl</b>, as in the full-turn video, the axis fit is steadier, because it ignores the twirl the camera can barely see anyway.</p>
+</div>
+<div>
+<p>Neither is right everywhere because neither removes the sway. Each just chooses which part of it to ignore. Two ways forward:</p>
+<ul>
+<li>Find what produces the full-turn twirl, since a rigid tilt of a vertical-axis globe can't. If it comes from the moving centre entering the lift, fixing the lift helps both readings.</li>
+<li>Weight the two by their noise: a minimum-variance reading would take the projection's immunity to slide and the fit's indifference to twirl, but it needs to know each view's sway.</li>
+</ul>
+</div>
+</div></section>
+
+<section class="band" id="code"><div class="wrap">
+<h2>What changed in the pipeline</h2>
+<p><code>rotation/lookback.py</code> now reports <code>omega_deg_s</code> = <var>a</var>·<var>v</var> / Δ<var>t</var>, with <var>a</var> the running mean of the Kabsch rotation vectors. The axis fit (<code>omega_axisfit_deg_s</code>) and plain Kabsch (<code>omega_kabsch_deg_s</code>) are still saved, with each frame's rotation vector and spin axis, so either reading can be chosen afterwards. <code>rotation/compare_views.py</code> draws the two floor views with each estimator.</p>
+<pre>python -m rotation.lookback
+python -m rotation.lookback --video ..\videos\floor2_view_edit.mp4 --camera calibrated-left
+python -m rotation.lookback --video ..\videos\floor6_view_edit.mp4 --camera calibrated
+python -m rotation.compare_views</pre>
+</div></section>
+
+<script>
+{
+const D = {"floor2":{"beta_deg":19.2,"along_v_eig":0.875,"coupling_median":1.188},"floor6":{"beta_deg":87.0,"along_v_eig":0.851,"coupling_median":-0.049},"full":{"beta_deg":59.4749921565134,"along_v_eig":0.8598491079711219,"scatter_eig":[0.06914032718812589,0.07098873528580148,0.85987093754225],"coupling_median":0.4865127102720195},"series":{"floor2":{"proj":[null,null,null,null,0.8348,0.8404,0.8377,0.8257,0.8219,0.8164,0.7995,0.807,0.8041,0.7971,0.8044,0.7976,0.7913,0.7831,0.7855,0.7778,0.7816,0.7818,0.7731,0.783,0.7818,0.7797,0.7843,0.7712,0.7557,0.7557,0.7477,0.7434,0.7418,0.7459,0.745,0.7473,0.7404,0.7173,0.7102,0.7096,0.7081,0.7121,0.6973,0.6861,0.6813,0.6785,0.6793,0.6672,0.6511,0.6402,0.6323,0.6274,0.6314,0.6183,0.6141,0.6116,0.5989,0.5973,0.5891,0.5778,0.5778,0.5765,0.5714,0.5758,0.5709,0.5664,0.5647,0.5584,0.5551,0.5567,0.5596,0.5571,0.5566,0.5471,0.5511,0.565,0.5568,0.5638,0.5551,0.5366,0.5518,0.5501,0.5513,0.5533,0.5489,0.5544,0.5595,0.5617,0.5588,0.5528,0.5596,0.5579,0.5587,0.5546,0.5403,0.5475,0.5392,0.5432,0.5421,0.5338,0.5436,0.5352,0.536,0.5303,0.5267,0.5302,0.524,0.5277,0.5213,0.5226,0.537,0.5374,0.5444,0.5411,0.5243,0.5186,0.517,0.515,0.5216,0.5208,0.5325,0.5346,0.5321,0.5317,0.524,0.5275,0.5418,0.5404,0.5363,0.5338,0.5259,0.5321,0.5302,0.5303,0.5267,0.5346,0.5401,0.541,0.542],"fit":[null,null,null,null,0.9204,0.9034,0.8716,0.8306,0.8152,0.7783,0.7546,0.7679,0.7663,0.7711,0.796,0.7954,0.7924,0.7957,0.8085,0.7904,0.7976,0.7907,0.7796,0.8232,0.8602,0.8628,0.912,0.9087,0.8674,0.8815,0.8539,0.8263,0.846,0.8826,0.8883,0.9047,0.8993,0.8467,0.8397,0.8601,0.8447,0.8624,0.8217,0.7753,0.7558,0.7439,0.7508,0.736,0.7056,0.6611,0.6338,0.6193,0.6228,0.5939,0.5736,0.5528,0.5223,0.514,0.4965,0.4785,0.4798,0.4725,0.4788,0.4924,0.4805,0.4912,0.4937,0.4934,0.502,0.514,0.5306,0.525,0.5409,0.5272,0.5469,0.6031,0.5841,0.6232,0.5996,0.5496,0.6003,0.5962,0.6145,0.6349,0.6314,0.6442,0.6556,0.6784,0.678,0.6576,0.6739,0.6504,0.63,0.6206,0.5797,0.6034,0.589,0.5932,0.578,0.5453,0.559,0.5283,0.5321,0.514,0.4956,0.4967,0.4565,0.4661,0.4608,0.4781,0.525,0.5053,0.5298,0.5086,0.4587,0.4532,0.4307,0.421,0.4567,0.4649,0.5101,0.524,0.5195,0.5216,0.5097,0.5347,0.5602,0.5548,0.5481,0.5463,0.5451,0.5747,0.5743,0.5757,0.5814,0.5997,0.6136,0.6233,0.6271]},"floor6":{"proj":[null,null,null,null,0.8444,0.8277,0.8196,0.8101,0.8063,0.792,0.7782,0.7802,0.7731,0.789,0.7997,0.8021,0.8024,0.7935,0.7916,0.7957,0.8021,0.803,0.8094,0.8139,0.7984,0.7958,0.7862,0.7781,0.7842,0.7886,0.7774,0.7686,0.7775,0.7611,0.7594,0.7545,0.7368,0.7329,0.7325,0.7318,0.7278,0.7276,0.712,0.6949,0.6793,0.6531,0.6449,0.6471,0.6524,0.6582,0.6527,0.6336,0.6232,0.6147,0.6139,0.6125,0.6101,0.6014,0.58,0.5779,0.5671,0.5631,0.5739,0.5748,0.5773,0.5715,0.5736,0.5704,0.5657,0.5772,0.5711,0.5771,0.5728,0.5707,0.5584,0.5518,0.551,0.5523,0.5652,0.5583,0.5582,0.5524,0.5403,0.5377,0.5473,0.5388,0.5595,0.5692,0.557,0.5676,0.5556,0.5553,0.5578,0.5519,0.569,0.5722,0.5707,0.5755,0.557,0.5593,0.5614,0.5578,0.5586,0.5414,0.5335,0.531,0.5205,0.5153,0.5152,0.5149,0.5127,0.5171,0.5226,0.5309,0.5388,0.542,0.5316,0.5229,0.5215,0.5237,0.5311,0.5288,0.5297,0.516,0.5111,0.5084,0.5055,0.5153,0.5302,0.5322,0.551,0.5515,0.5437,0.5476,0.5313,0.5326,0.5322,0.5248,0.519],"fit":[null,null,null,null,0.8433,0.8265,0.8183,0.8087,0.8047,0.79,0.7763,0.7787,0.7718,0.7887,0.8009,0.8052,0.8071,0.7996,0.7988,0.803,0.8096,0.8105,0.8168,0.8219,0.8071,0.8047,0.7952,0.7874,0.7938,0.7986,0.7879,0.7785,0.7863,0.7687,0.7658,0.7599,0.7412,0.7364,0.7351,0.7337,0.7291,0.7283,0.7121,0.694,0.678,0.6513,0.6427,0.6448,0.6498,0.6555,0.65,0.631,0.6203,0.6117,0.6111,0.6097,0.6075,0.5991,0.5777,0.5762,0.5658,0.562,0.5731,0.5744,0.5775,0.5724,0.5753,0.5728,0.5687,0.5806,0.5746,0.5808,0.5767,0.5743,0.5618,0.555,0.5542,0.5552,0.5681,0.5609,0.5603,0.554,0.5416,0.5387,0.548,0.5389,0.5591,0.5684,0.5559,0.5662,0.5543,0.5539,0.5562,0.5504,0.5673,0.5706,0.5691,0.574,0.5556,0.5579,0.5602,0.5568,0.5579,0.5409,0.5332,0.5306,0.52,0.515,0.5149,0.5148,0.5131,0.5176,0.5235,0.5319,0.54,0.5433,0.5327,0.5239,0.5225,0.5246,0.5322,0.5299,0.5307,0.5171,0.512,0.509,0.506,0.5154,0.53,0.5318,0.5502,0.5503,0.5423,0.5458,0.5295,0.5311,0.5304,0.5229,0.517]}},"bin_s":0.5,"weights":{"floor2":{"beta":19.178999021090664,"lu":0.8753928520305598,"lt":0.062303573984720084,"weights":{"proj_twirl":0.9444968483371102,"proj_across":0.3285204765022507,"fit_twirl":0.5542044065544746,"fit_across":1.4506118149731082},"band":{"twirl":0.0075786575563514934,"across":0.050620428990704396,"normal":0.0929091952295958,"proj":0.00949932884185428,"fit":0.05465600841150167}},"full":{"beta":59.4749921565134,"lu":0.8598491079711219,"lt":0.07007544601443905,"weights":{"proj_twirl":0.5079143892013313,"proj_across":0.8614075535089291,"fit_twirl":0.09802603705954521,"fit_across":1.1030912851766914},"band":{"twirl":0.1574446670572552,"across":0.020739009730857797,"normal":0.04802775071208771,"proj":0.06376976691351899,"fit":0.012708554543706872}},"floor6":{"beta":87.04133936922412,"lu":0.8511286633462833,"lt":0.07443566832685833,"weights":{"proj_twirl":0.0516154233812127,"proj_across":0.9986670356375934,"fit_twirl":0.00832062567666047,"fit_across":1.0009046976750688},"band":{"twirl":0.030614123996449784,"across":0.016599980189311105,"normal":0.10621476651555119,"proj":0.013797067658678747,"fit":0.01493508650835229}}}};
+
+// weights against beta, with the views marked
+const wSvg = document.getElementById("wts");
+const lu = D.weights.full.lu, lt = (1 - lu) / 2;
+const wf = b => { const c = Math.cos(b), s = Math.sin(b), d = (1 - lu) * c * c + (1 - lt) * s * s;
+  return {pt: c, pa: s, ft: (1 - lu) * c / d, fa: (1 - lt) * s / d}; };
+const drawW = () => {
+  const W = wSvg.clientWidth, H = wSvg.clientHeight, narrow = W < 560;
+  const m = {l: 46, r: narrow ? 16 : 150, t: 30, b: 44}, top = 2.0;
+  const x = d => m.l + (d / 90) * (W - m.l - m.r), y = g => H - m.b - (g / top) * (H - m.t - m.b);
+  let h = "";
+  for (let g = 0; g <= top + 1e-6; g += 0.5) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(g)}" y2="${y(g)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${y(g) + 4}" text-anchor="end">${g.toFixed(1)}</text>`;
+  for (let d = 0; d <= 90; d += narrow ? 30 : 15) h += `<text x="${x(d)}" y="${H - m.b + 20}" text-anchor="middle">${d}°</text>`;
+  h += `<text x="${(m.l + W - m.r) / 2}" y="${H - 6}" text-anchor="middle">β, spin axis to line of sight</text>`;
+  h += `<text x="12" y="${(m.t + H - m.b) / 2}" text-anchor="middle" transform="rotate(-90 12 ${(m.t + H - m.b) / 2})">weight</text>`;
+  for (const [n, k] of [["floor 2", "floor2"], ["full turn", "full"], ["floor 6", "floor6"]]) {
+    const px = x(D.weights[k].beta);
+    h += `<line x1="${px}" x2="${px}" y1="${m.t - 6}" y2="${H - m.b}" stroke="var(--mute)" stroke-dasharray="2 3"/>`;
+    h += `<text class="lab" x="${px}" y="${m.t - 12}" text-anchor="${k === "floor6" ? "end" : "middle"}">${n} ${D.weights[k].beta.toFixed(0)}°</text>`;
+  }
+  const curve = (key, col, dash) => {
+    let p = "";
+    for (let i = 1; i <= 178; i++) { const d = i / 2, v = Math.min(wf(d * Math.PI / 180)[key], top + 0.2); p += (i > 1 ? "L" : "M") + x(d).toFixed(1) + " " + y(v).toFixed(1); }
+    return `<path d="${p}" fill="none" stroke="${col}" stroke-width="2.4" ${dash ? 'stroke-dasharray="7 4"' : ""}/>`;
+  };
+  h += curve("pt", "var(--or)", false) + curve("pa", "var(--or)", true) + curve("ft", "var(--bl)", false) + curve("fa", "var(--bl)", true);
+  if (!narrow) {
+    const e = wf(89.5 * Math.PI / 180), lx = x(90) + 8;
+    const labs = [["axis fit, slide", e.fa, "var(--bl)"], ["projection, slide", e.pa, "var(--or)"], ["projection, twirl", e.pt, "var(--or)"], ["axis fit, twirl", e.ft, "var(--bl)"]];
+    let last = -1e9;
+    labs.sort((a, b) => b[1] - a[1]).forEach(([t, v, c]) => { let yy = y(v) + 4; if (yy - last < 16) yy = last + 16; last = yy; h += `<text x="${lx}" y="${yy}" style="fill:${c}">${t}</text>`; });
+  }
+  // the floor 2 point that matters
+  const f2 = D.weights.floor2;
+  h += `<circle cx="${x(f2.beta)}" cy="${y(f2.weights.fit_across)}" r="6" fill="var(--bl)" stroke="var(--bg)" stroke-width="2"/>`;
+  h += `<text class="lab" x="${x(f2.beta) + 10}" y="${y(f2.weights.fit_across) - 8}">${f2.weights.fit_across.toFixed(2)}</text>`;
+  wSvg.innerHTML = h;
+};
+const roW = new ResizeObserver(drawW); roW.observe(wSvg);
+
+// time series, one panel per view, shared scale
+const drawTs = (svg, s) => {
+  const W = svg.clientWidth, H = svg.clientHeight, narrow = W < 420;
+  const m = {l: 44, r: 12, t: 10, b: 28};
+  const n = s.proj.length, T = n * D.bin_s, lo = 0.4, hi = 0.95;
+  const x = t => m.l + t / T * (W - m.l - m.r), y = v => H - m.b - (v - lo) / (hi - lo) * (H - m.t - m.b);
+  let h = "";
+  for (let v = 0.4; v <= 0.9001; v += 0.1) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${v.toFixed(1)}</text>`;
+  for (let t = 0; t <= 60; t += narrow ? 30 : 10) h += `<text x="${x(t)}" y="${H - 8}" text-anchor="middle">${t} s</text>`;
+  const line = (arr, col, w) => {
+    let p = "", pen = false;
+    arr.forEach((v, i) => { if (v == null) { pen = false; return; } p += (pen ? "L" : "M") + x((i + 0.5) * D.bin_s).toFixed(1) + " " + y(v).toFixed(1); pen = true; });
+    return `<path d="${p}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round"/>`;
+  };
+  h += line(s.fit, "var(--bl)", 1.8) + line(s.proj, "var(--or)", 2.2);
+  svg.innerHTML = h;
+};
+const ts2 = document.getElementById("ts2"), ts6 = document.getElementById("ts6");
+const roTs = new ResizeObserver(() => { drawTs(ts2, D.series.floor2); drawTs(ts6, D.series.floor6); });
+roTs.observe(ts2); roTs.observe(ts6);
+
+// motion fields on a disc: twirl, slide, floor 2 spin
+const field = (id, tw, sl) => {
+  const svg = document.getElementById(id);
+  let h = `<circle cx="100" cy="100" r="92" fill="var(--panel)" stroke="var(--rule)"/>`;
+  for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
+    const px = i * 20, py = j * 20;
+    if (px * px + py * py > 84 * 84) continue;
+    // a twirl moves a point at the cap's edge (about 32° out) by sin 32° ≈ 0.53 of what a slide moves it
+    const dx = tw * (-py) / 84 * 0.53 * 22 + sl * 22, dy = tw * px / 84 * 0.53 * 22;
+    const L = Math.hypot(dx, dy), x0 = 100 + px, y0 = 100 + py;
+    if (L < 0.8) { h += `<circle cx="${x0}" cy="${y0}" r="1.6" fill="var(--mute)"/>`; continue; }
+    const ux = dx / L, uy = dy / L, x1 = x0 + dx, y1 = y0 + dy;
+    h += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="var(--ink)" stroke-width="1.6"/>`;
+    h += `<path d="M${x1} ${y1} L${x1 - 4 * ux + 2.6 * uy} ${y1 - 4 * uy - 2.6 * ux} L${x1 - 4 * ux - 2.6 * uy} ${y1 - 4 * uy + 2.6 * ux} Z" fill="var(--ink)"/>`;
+  }
+  svg.innerHTML = h;
+};
+const b2 = D.weights.floor2.beta * Math.PI / 180;
+field("f-twirl", 1, 0); field("f-slide", 0, 1); field("f-spin", Math.cos(b2), Math.sin(b2));
+}
+</script>
+</body>
+</html>

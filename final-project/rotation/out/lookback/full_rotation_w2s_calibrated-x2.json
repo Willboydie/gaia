@@ -1,0 +1,78 @@
+{
+ "video": "full_rotation.mp4",
+ "fps": 30.00003000003,
+ "camera": "calibrated-x2",
+ "K": [
+  [
+   1059.1379438,
+   0.0,
+   757.7590777
+  ],
+  [
+   0.0,
+   1060.22988868,
+   377.88860724
+  ],
+  [
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "dist": [
+  0.01343499,
+  -0.03646539,
+  0.00174531,
+  0.00294715,
+  0.0
+ ],
+ "focal_px": 1059.1379438,
+ "fit": "plain unweighted Kabsch",
+ "gap_s": 2.0,
+ "gap_frames": 60,
+ "n_points": 300,
+ "inner": 0.7,
+ "similarity_period_s": 464.7664949324523,
+ "cores": 24,
+ "frames_done": 13944,
+ "frames_expected": 13944,
+ "elapsed_s": 426.2195410000022,
+ "centre": "AOTracker ellipse",
+ "timing_ms": [
+  {
+   "section": "segmentation and centre",
+   "mean_ms": 11.571464013203231,
+   "share_pct": 38.57858139953393
+  },
+  {
+   "section": "disc from the ellipse",
+   "mean_ms": 0.3003952739485601,
+   "share_pct": 1.0015002003926885
+  },
+  {
+   "section": "KLT, 2 s lookback",
+   "mean_ms": 13.30707987664224,
+   "share_pct": 44.36502275125956
+  },
+  {
+   "section": "Kabsch",
+   "mean_ms": 0.8796261689593813,
+   "share_pct": 2.9326219847064805
+  },
+  {
+   "section": "replace lost points",
+   "mean_ms": 3.9359642570334907,
+   "share_pct": 13.122273664107341
+  }
+ ],
+ "accuracy": {
+  "ground_truth": "one full turn, 360\u00b0 in the similarity period",
+  "similarity_period_s": 464.7664949324523,
+  "angle_deg": 386.1592098455416,
+  "angle_error_deg": 26.159209845541625,
+  "implied_period_s": 433.28226780505094,
+  "period_error_pct": -6.774203276416728,
+  "omega_mean_deg_s": 0.8311385261627029,
+  "omega_truth_deg_s": 0.7745825138542339
+ }
+}
