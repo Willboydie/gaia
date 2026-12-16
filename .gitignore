@@ -8,6 +8,7 @@ final-project/results/
 __pycache__/
 *.py[cod]
 /labs/lab4/example/
+/labs/panorama/
 
 # Generated lookback arrays over GitHub's 50 MB recommendation
 final-project/rotation/out/lookback/arducam_20261203_132427_818_w2s_pairs.npz
