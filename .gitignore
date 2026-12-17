@@ -18,3 +18,5 @@ final-project/rotation/out/lookback/full_rotation_w2s_calibrated_cone.npz
 final-project/rotation/out/lookback/full_rotation_w2s_calibrated_ellipse.npz
 final-project/rotation/out/lookback/full_rotation_w2s_calibrated_moments.npz
 final-project/rotation/out/lookback/orange_floor6_full_w2s_calibrated_cone.npz
+final-project/rotation/out/lookback/klt_drift_full_rotation.npz
+final-project/rotation/out/lookback/klt_drift_orange_floor6_full.npz

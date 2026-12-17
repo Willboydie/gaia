@@ -1,0 +1,119 @@
+% Task 3 appendices A, B, C and E (D is Task 1's). \input after the references, replacing the current A--C.
+\section*{Appendix A: Choice of the 2\,s Lookback}
+\addcontentsline{toc}{section}{Appendix A}
+The lookback $\Delta t$ was chosen by running the pipeline over one full turn of Recording~A with six intervals (Fig.~\ref{fig:t3-interval}). The error falls from 7.05\% when tracking every frame to 1.46\% at 2\,s, then rises to 2.18\% at 4\,s. This sweep was made with an early version of the pipeline that assumed a focal length of 800\,px, so its absolute errors are larger than Table~\ref{tab:t3-accuracy}; only the trend is used.
+
+Fig.~\ref{fig:t3-drift} and Table~\ref{tab:t3-drift} explain the trend with the current calibration. At about 0.13\,px per frame, the motion between consecutive frames is close to the precision of Lucas--Kanade, and each 1-frame step slightly undershoots. Chaining 60 of them leaves 97--99\% of points behind a single 2\,s step, by 5.7\% and 17\% of the motion, so short lookbacks under-measure the rate. Recording~B suffers more because its repeated frames mean the motion arrives in jumps. Beyond 2\,s, fewer features survive the whole interval on the inner disc and the delay grows, so the error rises again.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.62\linewidth]{figures/klt_interval_error.png}
+  \caption{Error in the implied rotation period against the lookback $\Delta t$, over one full turn of Recording~A (true period 464.8\,s). Early pipeline, focal length assumed 800\,px.}
+  \label{fig:t3-interval}
+\end{figure}
+
+\begin{table}[h]
+  \centering
+  \caption{KLT with 60 chained 1-frame steps against a single 2\,s step, on the same points over one full turn (2\,s batches of up to 300 corners). Gaps are the 1-frame position minus the 2\,s position; negative is behind the motion.}
+  \label{tab:t3-drift}
+  \begin{tabular}{lrr}
+    \toprule
+    After 2\,s & Recording A & Recording B \\
+    \midrule
+    Points compared & 67,097 & 61,546 \\
+    Median motion (px) & 8.1 & 8.3 \\
+    Points where 1-frame ends up behind & 97\% & 99\% \\
+    Mean gap along the motion (px) & $-0.50$ & $-1.34$ \\
+    Mean gap along the motion (\% of motion) & $-5.7$ & $-17.1$ \\
+    Mean gap across the motion (px) & $+0.01$ & $+0.03$ \\
+    \midrule
+    Full turn, 1-frame steps (true $360^\circ$) & $341.7^\circ$ & $303.2^\circ$ \\
+    Full turn, 2\,s steps (true $360^\circ$) & $360.7^\circ$ & $363.9^\circ$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth]{figures/klt_drift_points.png}
+  \caption{KLT drift with short tracking steps over one full turn of Recording~A (top row) and Recording~B (middle row). Left: one typical 2\,s batch, showing each point's 2\,s motion (blue, $\times 3$) and the 1-frame result minus the 2\,s result (red, $\times 20$). Centre: that difference after 2\,s, split along and across each point's motion. Right: the gap along the motion grows steadily as 1-frame steps are chained. Bottom: error in the full-turn angle against KLT step length. Recording~B holds about 10.7 new images per second padded to 30\,fps with repeated frames, which gives its gap the staircase shape.}
+  \label{fig:t3-drift}
+\end{figure}
+
+\clearpage
+\section*{Appendix B: Sway in the Spin Rate}
+\addcontentsline{toc}{section}{Appendix B}
+After the slow changes in rate are removed, what remains of $\omega_t$ oscillates at the sway period. If this ripple were tracker noise, it would be unrelated to the AO's motion and would differ between two cameras. Instead it is predicted by the sway velocity of the AO's centre, and the two cameras of each synced pair see the same ripple ($r = 0.85$ and $0.69$, against chance levels of $0.28$ and $0.37$). The ripple is the part of the AO's swing that lies along the spin axis, so it survives the projection in step~9. It is a real rotation of the AO about that axis, but not part of its steady spin.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.9\linewidth]{figures/spin_rate_vs_sway.png}
+  \caption{Spin rate at the sway period (about 25\,s) against the rate predicted from sway velocity, with the slow trend removed. Top two panels: Recordings A and B, band-passed to 15--35\,s; the coherence with sway is $0.96$ and $0.60$ (95\% chance levels $0.48$ and $0.40$). Bottom two panels: the synchronised pairs, low-passed at 5\,s; sway in the lower view explains $R^2 = 0.93$ and $0.82$ of the two cameras' mean rate (95\% chance levels $0.64$ and $0.60$).}
+  \label{fig:t3-spin-sway}
+\end{figure}
+
+\clearpage
+\section*{Appendix C: Averaging the Spin Axis}
+\addcontentsline{toc}{section}{Appendix C}
+Table~\ref{tab:t3-window} replaces the cumulative axis of step~8 with a trailing window of fixed length, in multiples of the sway period. Windows of a whole number of sway periods cancel the sway tilt, while windows of a fractional number leave part of it uncancelled, which is why the error is not monotonic. A one-period window reaches an axis error of $1$--$2^\circ$ after only 25\,s, which no shorter window achieves. Over a long recording, however, the cumulative mean (last row) is as good or better on every measure.
+
+Two caveats favour the cumulative mean here. The reference axis is itself a long-run mean, and the cumulative row is scored only from 100\,s on, after its start-up. A one-period window is therefore worth using at start-up, on short clips, or if the true axis drifts. It needs the sway period, which we did not assume, as the method should rely only on the AO's shape and texture. The sway period could, however, be measured online from the tracked centre (as in Task~2), which would remove the need for prior knowledge.
+
+\begin{table}[h]
+  \centering
+  \caption{Accuracy against the length of the trailing window used to average the spin axis, in multiples of the measured sway period ($T$ = 26.1, 23.4, 24.2, 23.0\,s, in column order). Axis error is the RMS angle to the mean axis of the rest of the recording (A, B) or of the whole clip (floor~6, level~6, and the last row, which is scored from 100\,s on). Rate error is the RMS difference from the rate projected on the fixed whole-recording axis, as a percentage of the mean rate. Turn error is against the known $360^\circ$.}
+  \label{tab:t3-window}
+  \small
+  \begin{tabular}{lrrrrrrrr}
+    \toprule
+    & \multicolumn{4}{c}{Axis error ($^\circ$)} & \multicolumn{2}{c}{Rate error (\%)} & \multicolumn{2}{c}{Turn error ($^\circ$)} \\
+    \cmidrule(lr){2-5} \cmidrule(lr){6-7} \cmidrule(lr){8-9}
+    Window & A & B & Floor 6 & Level 6 & A & B & A & B \\
+    \midrule
+    Each frame alone & 15.9 & 7.3 & 13.4 & 5.8 & 5.49 & 0.81 & $+15.9$ & $+5.4$ \\
+    0.5 sway periods & 10.6 & 4.9 & 9.0 & 3.8 & 4.53 & 0.63 & $-5.5$ & $+2.5$ \\
+    0.75 sway periods & 5.1 & 2.8 & 4.6 & 2.1 & 3.20 & 0.51 & $-7.4$ & $+2.1$ \\
+    1 sway period & 0.8 & 1.2 & 1.6 & 0.9 & 0.29 & 0.15 & $+0.4$ & $+2.9$ \\
+    1.25 sway periods & 3.2 & 1.4 & 2.4 & 1.0 & 1.50 & 0.20 & $+3.7$ & $+3.5$ \\
+    1.5 sway periods & 3.8 & 1.7 & 2.9 & 1.0 & 1.39 & 0.20 & $-0.2$ & $+3.2$ \\
+    2 sway periods & 0.5 & 0.8 & -- & -- & 0.17 & 0.11 & $+0.4$ & $+3.0$ \\
+    \textbf{All frames so far (used)} & \textbf{0.4} & \textbf{0.3} & -- & -- & \textbf{0.18} & \textbf{0.04} & $\mathbf{+0.4}$ & $\mathbf{+3.1}$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% ---- Appendix D (Task 1) stays where it is, between C and E. ----
+
+\clearpage
+\section*{Appendix E: Task 3 Timing and Image-Quality Tests}
+\addcontentsline{toc}{section}{Appendix E}
+\begin{table}[h]
+  \centering
+  \caption{Mean processing time per frame over one full turn of each recording (13,944 and 12,762 frames at $1280 \times 800$), on a 12th Gen Intel Core i7-12850HX (16 cores) with no other jobs running. Video decoding runs on a separate thread (1.7\,ms per frame) and is not part of the total.}
+  \label{tab:t3-timing}
+  \begin{tabular}{lrrrr}
+    \toprule
+    & \multicolumn{2}{c}{Recording A} & \multicolumn{2}{c}{Recording B} \\
+    \cmidrule(lr){2-3} \cmidrule(lr){4-5}
+    Component & Mean (ms) & Share (\%) & Mean (ms) & Share (\%) \\
+    \midrule
+    Segmentation and ellipse tracking & 6.17 & 28.4 & 5.78 & 26.2 \\
+    Sphere fit and inner disc & 0.48 & 2.2 & 0.49 & 2.2 \\
+    KLT, 2\,s lookback & 12.01 & 55.2 & 12.58 & 57.2 \\
+    Kabsch fit and axis projection & 0.49 & 2.2 & 0.52 & 2.4 \\
+    Replacing lost points & 2.19 & 10.1 & 2.21 & 10.0 \\
+    Other (greyscale, hand-over, storage) & 0.42 & 1.9 & 0.43 & 2.0 \\
+    \midrule
+    \textbf{Full pipeline} & \textbf{21.76} & \textbf{100.0} & \textbf{22.01} & \textbf{100.0} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Fig.~\ref{fig:t3-robust} degrades the same 45\,s of each recording synthetically and compares the 1\,s rate with that of the undegraded run. Most single degradations (brightness $\times 0.5$ to $\times 2.5$, noise up to $\sigma = 15$, blur up to $\sigma = 3$\,px, uneven or flickering lighting, frame rates down to 2 images/s, JPEG quality 10) keep the error below about 3\%. The pipeline fails when the darker Recording~B is dimmed to a quarter, with $\sigma = 30$ noise, and when several degradations are combined on Recording~A (31\%). These tests are synthetic and only compare against the clean run, so they motivate, rather than replace, tests on real recordings.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\linewidth]{figures/lighting_robustness.png}
+  \caption{Image-quality tests. Top: each recording and the lighting across the AO averaged over one turn. Middle: AO brightness over each recording. Bottom: error of the 1\,s rate against the undegraded run (left, log scale) and mean number of tracked points (right) for each degradation.}
+  \label{fig:t3-robust}
+\end{figure}

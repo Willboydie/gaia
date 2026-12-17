@@ -1,5 +1,6 @@
 % Preamble: \usepackage{graphicx}
-% Put the four PNGs in figures/, or change this path.
+% Put the five PNGs in figures/, or change this path.
+% klt_drift_points.png comes from rotation/klt_drift.py (data) and rotation/klt_drift_figure.py (plot).
 % lower_sway_predicts_deviation.png and ../period/period_similarity.png come from rotation/report_figures.py.
 \graphicspath{{figures/}}
 
@@ -29,4 +30,11 @@
   \includegraphics[width=0.7\linewidth]{arducam_20261203_132427_818_klt_interval_error.png}
   \caption{Error in the implied rotation period against the KLT tracking interval, over one full turn of \texttt{full\_rotation} (true period 464.8\,s). The error falls from $7.05\%$ when tracking every frame to $1.46\%$ at 2\,s, the lowest of the six intervals, and rises to $2.18\%$ at 4\,s. Measured with an early version of the pipeline that assumed a focal length of 800\,px.}
   \label{fig:klt-interval}
+\end{figure}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth]{klt_drift_points.png}
+  \caption{KLT drift with short tracking steps, over one full turn of \texttt{full\_rotation} (top row) and \texttt{orange\_floor6\_full} (middle row). Each turn is cut into 2\,s batches. Each batch detects up to 300 corners on the inner disc and tracks them both with 60 chained 1-frame KLT steps and with a single 2\,s step. Left: one typical batch, showing each point's 2\,s motion (blue, $\times 3$) and the 1-frame result minus the 2\,s result (red, $\times 20$). Centre: that difference after 2\,s, split along and across each point's motion. 97\% and 99\% of points fall behind the motion, by $0.50$ and $1.34$\,px on average ($5.7\%$ and $17\%$ of the motion), while the mean across the motion is under $0.03$\,px. Fewer than 1\% of points lie outside the axes. Right: the gap along the motion grows steadily as 1-frame steps are chained. Bottom: error in the full-turn angle against KLT step length, from one Kabsch fit per batch projected on the mean spin axis. Shorter steps lose more of the turn: $341.7^\circ$ and $303.2^\circ$ at 1 frame against $360.7^\circ$ and $363.9^\circ$ at 2\,s (true $360^\circ$). \texttt{orange\_floor6\_full} holds about 10.7 new images per second, padded to 30\,fps with repeated frames, which gives its gap the staircase shape.}
+  \label{fig:klt-drift}
 \end{figure}
