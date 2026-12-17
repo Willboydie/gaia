@@ -344,7 +344,8 @@ def _decode(cap, queue: Queue, limit: int | None):
 
 
 def run(limit: int | None = None, camera: str = "calibrated", centre: str = "cone",
-        video=VIDEO, axis_window_s: float | None = None, period_s: float = PERIOD_S) -> int:
+        video=VIDEO, axis_window_s: float | None = None, period_s: float = PERIOD_S,
+        tag: str = "") -> int:
     video = __import__("pathlib").Path(video)
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
@@ -400,7 +401,7 @@ def run(limit: int | None = None, camera: str = "calibrated", centre: str = "con
     pair1 = np.full((n_cap, N_POINTS, 3), np.nan, np.float32)
 
     tracker = AOTracker()
-    stem = f"{video.stem}_w2s_{camera}" + ("" if centre == "tracker" else f"_{centre}")
+    stem = f"{video.stem}{'_' + tag if tag else ''}_w2s_{camera}" + ("" if centre == "tracker" else f"_{centre}")
     win = None
     if axis_window_s is not None:
         win = max(1, int(round(axis_window_s * fps)))
@@ -696,7 +697,10 @@ def main() -> int:
     period_s = PERIOD_S
     if "--period" in args:
         period_s = float(args[args.index("--period") + 1])
-    return run(limit, camera, centre, video, axis_window_s, period_s)
+    tag = ""
+    if "--tag" in args:
+        tag = args[args.index("--tag") + 1]
+    return run(limit, camera, centre, video, axis_window_s, period_s, tag)
 
 
 if __name__ == "__main__":

@@ -7,45 +7,45 @@
  "views": {
   "floor 2 (left camera)": {
    "camera": "calibrated-left",
-   "turn_deg": 43.436630428257644,
+   "turn_deg": 43.43744660766565,
    "duration_s": 69.33333333333333,
-   "mean_rate_deg_s": 0.6214479482369957,
-   "std_rate_deg_s": 0.10548897078089005,
-   "kabsch_mean_rate_deg_s": 0.6379274650289557,
-   "radius_px_median": 367.7077593467535,
-   "alive_median": 297.0,
+   "mean_rate_deg_s": 0.6212951935094609,
+   "std_rate_deg_s": 0.1048918462899515,
+   "kabsch_mean_rate_deg_s": 0.6445382359038329,
+   "radius_px_median": 365.2069608017188,
+   "alive_median": 296.0,
    "spin_axis_camera": [
-    -0.0876652952439495,
-    0.39231041664312305,
-    0.9156458556686041
+    -0.06970655797083798,
+    0.3841779050004407,
+    0.9206238825303906
    ]
   },
   "floor 6 (right camera)": {
    "camera": "calibrated",
-   "turn_deg": 43.774670785267574,
+   "turn_deg": 44.06818133974911,
    "duration_s": 69.33333333333333,
-   "mean_rate_deg_s": 0.6251416910887797,
-   "std_rate_deg_s": 0.10665990363801663,
-   "kabsch_mean_rate_deg_s": 0.6425503642886581,
-   "radius_px_median": 313.4080577844579,
+   "mean_rate_deg_s": 0.6289844204291329,
+   "std_rate_deg_s": 0.10787774381301461,
+   "kabsch_mean_rate_deg_s": 0.6464402297563056,
+   "radius_px_median": 311.922605137014,
    "alive_median": 292.0,
    "spin_axis_camera": [
-    0.010453648232502919,
-    0.9980398442580949,
-    -0.061702435218625284
+    0.011693738248831222,
+    0.998378600225908,
+    -0.055708411364214255
    ]
   }
  },
  "diff": {
-  "mean_diff_deg_s": -0.00369374285178397,
-  "rms_diff_deg_s": 0.023795373736172316,
-  "corr": 0.9755051432612676,
-  "smoothed_rms_diff_deg_s": 0.008417541789338392,
-  "smoothed_corr": 0.9974261625427397
+  "mean_diff_deg_s": -0.007689226919672029,
+  "rms_diff_deg_s": 0.02377367048931014,
+  "corr": 0.9780324421438706,
+  "smoothed_rms_diff_deg_s": 0.010781256955184962,
+  "smoothed_corr": 0.9980512068528767
  },
  "kabsch": {
-  "mean_diff_deg_s": -0.004622899259702309,
-  "rms_diff_deg_s": 0.026130362749661774,
-  "corr": 0.9702941285391898
+  "mean_diff_deg_s": -0.0019019938524724748,
+  "rms_diff_deg_s": 0.02639320475949753,
+  "corr": 0.9693519566334912
  }
 }

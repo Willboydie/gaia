@@ -10,13 +10,12 @@ __pycache__/
 /labs/lab4/example/
 /labs/panorama/
 
-# Generated lookback arrays over GitHub's 50 MB recommendation
-final-project/rotation/out/lookback/arducam_20261203_132427_818_w2s_pairs.npz
-final-project/rotation/out/lookback/full_rotation_w2s_calibrated-x2.npz
-final-project/rotation/out/lookback/full_rotation_w2s_calibrated_axis30s.npz
+# Generated rotation arrays over GitHub's 50 MB recommendation (remake them with the commands in
+# final-project/rotation/README.md)
 final-project/rotation/out/lookback/full_rotation_w2s_calibrated_cone.npz
-final-project/rotation/out/lookback/full_rotation_w2s_calibrated_ellipse.npz
-final-project/rotation/out/lookback/full_rotation_w2s_calibrated_moments.npz
 final-project/rotation/out/lookback/orange_floor6_full_w2s_calibrated_cone.npz
-final-project/rotation/out/lookback/klt_drift_full_rotation.npz
-final-project/rotation/out/lookback/klt_drift_orange_floor6_full.npz
+final-project/rotation/out/lookback/*_600s_w2s_calibrated_cone.npz
+final-project/rotation/out/lookback/klt_drift_*.npz
+# Degraded runs and timing runs (about 500 MB); their scores are kept in out/robustness/
+final-project/rotation/out/robustness/stress/
+final-project/rotation/out/robustness/timing/*/
