@@ -1,18 +1,19 @@
 % Preamble: \usepackage{graphicx}
 % Put the four PNGs in figures/, or change this path.
+% lower_sway_predicts_deviation.png and ../period/period_similarity.png come from rotation/report_figures.py.
 \graphicspath{{figures/}}
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{lower_sway_predicts_deviation.png}
-  \caption{Globe sway seen by the lower camera predicts the wobble of the rotation axis seen by the upper camera, for both synchronised pairs. Top row: movement of the fitted globe centre over 2\,s in the lower view. Middle rows: the two tilt components of the upper view's Kabsch rotation vector away from its mean spin axis. Bottom row: the total deviation angle. Each third of a clip is predicted by a linear fit to the other two thirds. The prediction explains $R^2 = 0.91$ (floor 2 to floor 6) and $0.94$ (level 0 to level 6) of the tilt, against 95\% chance levels of $0.68$ and $0.52$.}
+  \caption{Globe sway seen by the lower camera (floor 2) predicts the wobble of the rotation axis seen by the upper camera (floor 6), recorded in sync. Top: movement of the fitted globe centre in the floor 2 view over the 2\,s lookback. Middle two panels: the two tilt components of floor 6's Kabsch rotation vector away from its mean spin axis, measured (black) and predicted (red). Bottom: the total deviation angle. Each third of the clip is predicted by a linear fit to the other two thirds, leaving out 2\,s either side. Taken together, the prediction explains $R^2 = 0.91$ of the tilt ($0.91$ and $0.84$ for the two components), against a 95\% chance level of $0.68$ found by shifting the sway in time by at least 5\,s. The predicted deviation angle correlates with the measured one at $0.75$ (chance level $0.53$).}
   \label{fig:sway-predicts-deviation}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=\linewidth]{3f_v2_level0_vs_level6.png}
-  \caption{Angular velocity measured independently from two synchronised views, level 0 and level 6. Top: per-frame estimates (thin) and 10\,s means (thick). Bottom: level 0 minus level 6. The mean rates are $0.910$ and $0.921\,^\circ/\mathrm{s}$, a difference of $1.2\%$. The correlation is $0.72$ per frame and $0.97$ for the 10\,s means.}
+  \includegraphics[width=\linewidth]{floor2_vs_floor6.png}
+  \caption{Angular velocity measured independently from two synchronised views, floor 2 and floor 6. Top: per-frame estimates (thin) and 10\,s means (thick). Bottom: floor 2 minus floor 6. The mean rates are $0.621$ and $0.625\,^\circ/\mathrm{s}$, a difference of $0.6\%$. The correlation is $0.98$ per frame and $1.00$ for the 10\,s means.}
   \label{fig:synced-velocity}
 \end{figure}
 

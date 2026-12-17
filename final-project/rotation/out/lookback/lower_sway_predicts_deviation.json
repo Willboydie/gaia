@@ -1,0 +1,14 @@
+{
+ "floor 2 -> floor 6": {
+  "lower_sway_period_s": 24.199999999999967,
+  "r2_tilt_heldout": 0.9062851876764494,
+  "r2_chance95": 0.6796338889005157,
+  "r2_components": [
+   0.9117035528356302,
+   0.8360820933336384
+  ],
+  "corr_deviation_angle": 0.7534894857475215,
+  "corr_chance95": 0.5327233037030379,
+  "median_deviation_deg": 12.21396497310782
+ }
+}
