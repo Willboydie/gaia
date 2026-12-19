@@ -4,77 +4,12 @@ import numpy as np
 
 
 def moments_centroid(mask: np.ndarray) -> tuple[float, float]:
-    """
-    Return the foreground centroid as (x, y) pixel coordinates using moments method
-    """
-
     if mask.ndim != 2:
         raise ValueError("mask must be a 2D array")
-    
-    moments = cv2.moments(mask, binaryImage=True)
-    if moments["m00"] == 0:
+    m = cv2.moments(mask, binaryImage=True)
+    if not m["m00"]:
         raise ValueError("mask has no foreground")
-
-    x = moments["m10"] / moments["m00"]
-    y = moments["m01"] / moments["m00"]
-    
-    return x,y
-
-
-def rectify_stereo_pair(
-    left_image: np.ndarray,
-    right_image: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray, float, float]:
-    
-    """Rectify a stereo pair of images"""
-
-    camera_matrix_left = np.array([
-        [543.25929842, 0.0, 335.88958778],
-        [0.0, 544.52871332, 235.22355898],
-        [0.0, 0.0, 1.0],
-    ])
-    distortion_left = np.array([0.02863599, -0.04025886, 0.00029009, 0.001505, 0.0])
-    camera_matrix_right = np.array([
-        [529.5689719, 0.0, 378.87953885],
-        [0.0, 530.11494434, 228.94430362],
-        [0.0, 0.0, 1.0],
-    ])
-    distortion_right = np.array([0.01343499, -0.03646539, 0.00174531, 0.00294715, 0.0])
-    rotation = np.array([
-        [0.999519309, -0.000343247054, -0.0310005283],
-        [0.000241803441, 0.999994605, -0.00327600849],
-        [0.0310014856, 0.00326693771, 0.999513999],
-    ])
-    translation_mm = np.array([[-1143.23797379], [-7.37332447], [-66.57025742]])
-
-    image_size = (left_image.shape[1], left_image.shape[0])
-    rotation_left, rotation_right, projection_left, projection_right, _, _, _ = (
-        cv2.stereoRectify(
-            camera_matrix_left,
-            distortion_left,
-            camera_matrix_right,
-            distortion_right,
-            image_size,
-            rotation,
-            translation_mm,
-            flags=cv2.CALIB_ZERO_DISPARITY,
-            alpha=0,
-        )
-    )
-    map_left = cv2.initUndistortRectifyMap(
-        camera_matrix_left, distortion_left, rotation_left, projection_left,
-        image_size, cv2.CV_32FC1,
-    )
-    map_right = cv2.initUndistortRectifyMap(
-        camera_matrix_right, distortion_right, rotation_right, projection_right,
-        image_size, cv2.CV_32FC1,
-    )
-    rectified_left = cv2.remap(left_image, *map_left, cv2.INTER_LINEAR)
-    rectified_right = cv2.remap(right_image, *map_right, cv2.INTER_LINEAR)
-    focal_length_px = float(projection_left[0, 0])
-    baseline_m = float(-projection_right[0, 3] / projection_right[0, 0] / 1000)
-
-    return rectified_left, rectified_right, focal_length_px, baseline_m
+    return m["m10"] / m["m00"], m["m01"] / m["m00"]
 
 
 def get_depth(
@@ -87,10 +22,10 @@ def get_depth(
 
     from image_segmentation.tracker import AOTracker
 
-    left_mask, _ = AOTracker().update(left_image)
-    right_mask, _ = AOTracker().update(right_image)
-    left_centroid = moments_centroid(left_mask)
-    right_centroid = moments_centroid(right_mask)
+    left_centroid, right_centroid = (
+        moments_centroid(AOTracker().update(image)[0])
+        for image in (left_image, right_image)
+    )
     disparity_px = left_centroid[0] - right_centroid[0]
     depth_m = focal_length_px * baseline_m / disparity_px
 
