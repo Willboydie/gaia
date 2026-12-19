@@ -1,34 +1,4 @@
 {
- "prediction": {
-  "Floor 2 \u2192 floor 6": {
-   "lower_sway_period_s": 24.199999999999967,
-   "r2_tilt_heldout": 0.9062851876764494,
-   "r2_chance95": 0.6796338889005157,
-   "r2_components": [
-    0.9117035528356302,
-    0.8360820933336384
-   ],
-   "corr_deviation_angle": 0.7534894857475215,
-   "corr_chance95": 0.5327233037030379,
-   "rmse_deviation_deg": 3.691704184984748,
-   "median_deviation_deg": 12.21396497310782,
-   "r2_from_position": 0.31130563628747365
-  },
-  "Level 0 \u2192 level 6": {
-   "lower_sway_period_s": 22.99999999999997,
-   "r2_tilt_heldout": 0.9414266457354421,
-   "r2_chance95": 0.5213410803120181,
-   "r2_components": [
-    0.9436596676666985,
-    0.9327853581169723
-   ],
-   "corr_deviation_angle": 0.8978835259364579,
-   "corr_chance95": 0.5416385338382017,
-   "rmse_deviation_deg": 1.0681741824502724,
-   "median_deviation_deg": 4.792970906532507,
-   "r2_from_position": 0.045353383443462625
-  }
- },
  "axis_window": {
   "full_rotation": {
    "sway_period_s": 26.09999999999996,

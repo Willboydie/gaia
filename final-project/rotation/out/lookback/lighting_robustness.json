@@ -14,21 +14,12 @@
    "grad": 8.746069439252217,
    "corners": 620.8083333333333,
    "sat": 64.54625990114992,
-   "light_map_min": 169.3751678466797,
-   "light_map_max": 197.16732788085938,
-   "max_min_ratio": 1.1640863418579102,
-   "disc_ratio": 1.5679762363433838,
+   "new_images_per_s": 30.0,
    "gradient_pct_across_inner": 4.09643623909246,
    "brightest_direction_deg": -141.35826216984145,
-   "brightness_first": 210.62759399414062,
-   "brightness_5s": 185.29855346679688,
+   "light_map_max_min_ratio": 1.1640863418579102,
    "brightness_sd_pct": 2.830744504928589,
-   "brightness_range_pct": 11.842269897460938,
-   "max_step_per_third_s": 11.420211791992188,
-   "jitter_mean": 0.009093385659529012,
-   "alive_mean": 289.13104063318656,
-   "alive_min_after10": 148,
-   "replaced_per_frame": 0.20266428850119836
+   "brightness_range_pct": 11.842269897460938
   },
   "orange_floor6_full": {
    "globe": 80.71172720591227,
@@ -44,35 +35,62 @@
    "grad": 6.781762290000915,
    "corners": 465.5833333333333,
    "sat": 66.1870066063674,
-   "light_map_min": 66.98787689208984,
-   "light_map_max": 86.78253936767578,
-   "max_min_ratio": 1.2954962253570557,
-   "disc_ratio": 1.5549746751785278,
+   "new_images_per_s": 10.733929662759042,
    "gradient_pct_across_inner": 12.682651495965482,
    "brightest_direction_deg": -147.27087220213957,
-   "brightness_first": 80.10391998291016,
-   "brightness_5s": 79.05403900146484,
+   "light_map_max_min_ratio": 1.2954962253570557,
    "brightness_sd_pct": 1.290297269821167,
-   "brightness_range_pct": 5.257923126220703,
-   "max_step_per_third_s": 0.44628143310546875,
-   "jitter_mean": 0.020587548421695002,
-   "alive_mean": 289.9371237458194,
-   "alive_min_after10": 278,
-   "replaced_per_frame": 0.1730211817168339
+   "brightness_range_pct": 5.257923126220703
   }
+ },
+ "rate_error_1s_pct": {
+  "full_rotation|dark 0.5": 1.2270617687665117,
+  "full_rotation|dark 0.25": 3.6658878071244083,
+  "full_rotation|dark 0.1": 12.76251780520756,
+  "full_rotation|bright 1.5": 1.7769520133093502,
+  "full_rotation|bright 2.5": 3.539691271298267,
+  "full_rotation|noise 5": 2.4385927899476965,
+  "full_rotation|noise 15": 1.422478403363917,
+  "full_rotation|noise 30": 10.38917566094796,
+  "full_rotation|blur 1.5": 2.0671682738805734,
+  "full_rotation|blur 3": 1.6382157419032344,
+  "full_rotation|blur 6": 4.249282870994951,
+  "full_rotation|shade 50": 2.166684784694605,
+  "full_rotation|shade 80": 1.5678361441913653,
+  "full_rotation|flicker 30": 2.175866676349337,
+  "full_rotation|flicker 60": 2.0796223346183695,
+  "full_rotation|step 0.5": 0.511552180575797,
+  "full_rotation|fps 10": 0.2875175594865307,
+  "full_rotation|fps 5": 0.4651987075970521,
+  "full_rotation|fps 2": 0.9546239459042344,
+  "full_rotation|jpeg 10": 2.3984297814515108,
+  "full_rotation|low light combo": 30.571475144894915,
+  "orange_floor6_full|dark 0.5": 0.7633327385290876,
+  "orange_floor6_full|dark 0.25": 96.4653531515018,
+  "orange_floor6_full|bright 1.5": 0.5790604656144072,
+  "orange_floor6_full|bright 2.5": 0.4754372242762935,
+  "orange_floor6_full|noise 5": 0.5685357748899583,
+  "orange_floor6_full|noise 15": 0.6680575496136314,
+  "orange_floor6_full|noise 30": NaN,
+  "orange_floor6_full|blur 1.5": 0.5579297205460415,
+  "orange_floor6_full|blur 3": 0.8329604984539397,
+  "orange_floor6_full|blur 6": 3.023011242857133,
+  "orange_floor6_full|shade 50": 0.6010462673314579,
+  "orange_floor6_full|shade 80": 1.394612031923911,
+  "orange_floor6_full|flicker 30": 0.9228593998365985,
+  "orange_floor6_full|flicker 60": 0.719894171136523,
+  "orange_floor6_full|step 0.5": 0.4881966282140363,
+  "orange_floor6_full|fps 10": 0.798818843752576,
+  "orange_floor6_full|fps 5": 0.8878646219015919,
+  "orange_floor6_full|fps 2": 1.2158906075188876,
+  "orange_floor6_full|jpeg 10": 0.9298471733994631,
+  "orange_floor6_full|low light combo": 1.9529655028406052
  },
  "degraded": {
   "full_rotation|base": {
-   "lost": 0.0,
-   "bias": 0.0,
-   "err1s": 0.0,
-   "worst1s": 0.0,
+   "mean_rate": 0.7459290916323896,
    "jitter": 0.007951492704422577,
-   "alive": 290.5888888888889,
-   "alive_min": 278,
-   "centre": 0.0,
-   "radius": 0.0,
-   "ms": 50.923245037036764
+   "alive": 290.5888888888889
   },
   "full_rotation|dark 0.5": {
    "lost": 0.0,
@@ -327,16 +345,9 @@
    "ms": 56.93188133333883
   },
   "orange_floor6_full|base": {
-   "lost": 0.0,
-   "bias": 0.0,
-   "err1s": 0.0,
-   "worst1s": 0.0,
+   "mean_rate": 1.0912722933924601,
    "jitter": 0.02664585756110714,
-   "alive": 286.4079365079365,
-   "alive_min": 276,
-   "centre": 0.0,
-   "radius": 0.0,
-   "ms": 50.40865874074057
+   "alive": 286.4079365079365
   },
   "orange_floor6_full|dark 0.5": {
    "lost": 0.0,
@@ -581,65 +592,5 @@
    "radius": -0.2271017149732435,
    "ms": 49.72470318517818
   }
- },
- "fresh_start_failures": {
-  "full_rotation|original": [
-   2,
-   24
-  ],
-  "full_rotation|dark 0.5": [
-   1,
-   24
-  ],
-  "full_rotation|dark 0.25": [
-   7,
-   24
-  ],
-  "full_rotation|noise 5": [
-   2,
-   24
-  ],
-  "full_rotation|noise 15": [
-   1,
-   24
-  ],
-  "full_rotation|dark 0.44 + noise 5": [
-   2,
-   24
-  ],
-  "orange_floor6_full|original": [
-   1,
-   24
-  ],
-  "orange_floor6_full|dark 0.5": [
-   0,
-   24
-  ],
-  "orange_floor6_full|dark 0.25": [
-   10,
-   24
-  ],
-  "orange_floor6_full|noise 5": [
-   0,
-   24
-  ],
-  "orange_floor6_full|noise 15": [
-   0,
-   24
-  ],
-  "orange_floor6_full|dark 0.44 + noise 5": [
-   0,
-   24
-  ]
- },
- "bad_start_rate_bias_pct_from_5s": {
-  "full_rotation 60 s": -0.16,
-  "full_rotation 565 s": -9.67,
-  "orange_floor6_full 590 s": -22.02
- },
- "bad_start_rate_bias_pct_from_3s": {
-  "full_rotation 60 s": -5.93,
-  "full_rotation 565 s": -10.4,
-  "orange_floor6_full 590 s": -20.6
  }
 }

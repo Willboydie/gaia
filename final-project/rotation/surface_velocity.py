@@ -24,7 +24,7 @@ frames to latitude/longitude and measuring how far the texture has slipped.
 From final-project/:
 
     C:\\Users\\Admin\\miniconda3\\python.exe -m rotation.surface_velocity
-    C:\\Users\\Admin\\miniconda3\\python.exe -m rotation.surface_velocity --radius 3.5
+    C:\\Users\\Admin\\miniconda3\\python.exe -m rotation.surface_velocity --radius 4.5
 """
 from __future__ import annotations
 
@@ -323,7 +323,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--video", type=Path, default=VIDEO)
     p.add_argument("--run", type=Path, default=RUN, help="lookback run, path without suffix")
-    p.add_argument("--radius", type=float, default=9.0, help="globe radius in metres")
+    p.add_argument("--radius", type=float, default=4.5, help="globe radius in metres (assumed; the report uses 4.5)")
     p.add_argument("--seconds", type=float, default=10.0)
     args = p.parse_args()
 

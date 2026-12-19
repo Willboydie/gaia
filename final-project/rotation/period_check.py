@@ -14,7 +14,11 @@ match the period from step 1.
 
 From final-project/:
 
-    python -m rotation.period_check
+    python -m rotation.period_check full_rotation.mp4        # -> out/period/full_rotation_*
+    python -m rotation.period_check orange_floor6_full.mp4
+    python -m rotation.period_check --compare full_rotation.mp4   # Appendix A (fig:t3-interval)
+
+With no video named it runs both and writes one combined similarity.png and summary.json.
 """
 from __future__ import annotations
 
@@ -25,7 +29,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from ao_position.main import Calib
+from rotation.time_budget import Calib  # installs the pure-Python ao_position.main first
 from rotation.compare_trackers import INNER, KLT, evaluate, fit_globe
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -53,9 +57,8 @@ PEAK_NCC = 0.20
 PEAK_PROM = 0.15
 
 NAMES = [
-    "arducam_20261130_150843_814.mp4",
-    "arducam_20261130_152127_422.mp4",
-    "arducam_20261130_153313_389.mp4",
+    "full_rotation.mp4",
+    "orange_floor6_full.mp4",
 ]
 
 
@@ -265,7 +268,13 @@ def run_klt_episodes(path: Path, fps: float, calib: Calib, period_s: float) -> l
         greys = [g for _, g, _ in got]
         globes = [g for _, _, g in got]
         times = [fi / fps for fi, _, _ in got]
-        klt = KLT(greys[0], globes[0])
+        try:
+            klt = KLT(greys[0], globes[0])
+        except AttributeError:  # no corners on the first frame
+            row["error"] = "no corners on the first frame"
+            rows.append(row)
+            print(f"  episode {ep['index'] + 1}: {row['error']}", flush=True)
+            continue
         tracks = np.full((len(klt.p), len(greys), 2), np.nan)
         tracks[:, 0] = klt.p
         for k in range(1, len(greys)):

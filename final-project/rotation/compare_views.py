@@ -24,8 +24,8 @@ from pathlib import Path
 import numpy as np
 
 OUT = Path(__file__).resolve().parent / "out" / "lookback"
-VIEWS = (("floor 2 (left camera)", "floor2_view_edit_w2s_calibrated-left", "C0"),
-         ("floor 6 (right camera)", "floor6_view_edit_w2s_calibrated", "C3"))
+VIEWS = (("floor 2 (left camera)", "floor2_view_edit_w2s_calibrated-left_cone", "C0"),
+         ("floor 6 (right camera)", "floor6_view_edit_w2s_calibrated_cone", "C3"))
 SMOOTH_S = 10.0
 
 
