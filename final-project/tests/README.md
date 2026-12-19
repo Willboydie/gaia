@@ -11,6 +11,7 @@ Run everything from the project root. Outputs go to `results/` unless `--out` is
 | [`method_comparison.py`](#figures) | report figure: colour vs geometric vs combined |
 | [`preprocessing_test.py`](#figures) | report figure: preprocessing outputs |
 | [`centroid_plot.py`, `centroid_runtime.py`](#task-2--centroid) | Task 2: moments vs ellipse centroid |
+| [`test_radius_consistency.py`](#task-4a--radius-consistency) | Task 4a: radius consistency |
 | [`tracker_eval.py`](#tracking) | tracker accuracy + real-time timing on videos |
 | [`tracker_test.py`, `tracker_test_synthetic.py`](#tracking) | live tracker windows |
 
@@ -76,6 +77,14 @@ Both default to `dataset/Dataset_25/Easy/images/000016.png`.
 python tests/centroid_plot.py dataset/Dataset_25/Easy/masks/000016.png   # -> results/centroid_plot_<name>
 python tests/centroid_runtime.py                                         # ms per mask, moments vs ellipse
 ```
+
+## Task 4a — radius consistency
+```bash
+python -m pytest tests/test_radius_consistency.py                       # radius stats + exaggerated graphic test
+python tests/test_radius_consistency.py --output results/radius_demo.png # generate the exaggerated graphic
+python tests/radius_consistency_plot.py                                 # figures for all radius*_rect.jpg photos
+```
+`task4a.main.analyze_image_radius_consistency(path)` segments an image and returns its centroid, mean radius, min/max and max-minus-min range, standard deviation, and sampled radii in pixels. The plots display standard deviation relative to the mean as a percentage. The test uses an exaggerated synthetic outline to make variation visible without depending on the real-image segmenter.
 
 ## Tracking
 ```bash

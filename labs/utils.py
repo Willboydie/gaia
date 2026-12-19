@@ -5,6 +5,7 @@ import matplotlib.image as mpimg
 from matplotlib import pyplot as plt
 import random
 from PIL import Image
+from pathlib import Path
 from typing import Union
 from sklearn.feature_extraction.image import check_array, _extract_patches, \
 _compute_n_patches, check_random_state
@@ -24,6 +25,78 @@ def resize(img, scale: Union[float, int]) -> np.ndarray:
     new_height: int = _scale(height, scale)
     new_dim: tuple = (new_width, new_height)
     return cv2.resize(src=img, dsize=new_dim, interpolation=cv2.INTER_LINEAR)
+
+
+def stereo_rectification(
+    left_photo: Union[str, Path],
+    right_photo: Union[str, Path],
+) -> tuple[Path, Path]:
+    """Rectify a calibrated stereo pair and save both images in lab3b_dataset."""
+    left_path = Path(left_photo)
+    right_path = Path(right_photo)
+    left_image = cv2.imread(str(left_path))
+    right_image = cv2.imread(str(right_path))
+    if left_image is None:
+        raise FileNotFoundError(f"Cannot read left image: {left_path}")
+    if right_image is None:
+        raise FileNotFoundError(f"Cannot read right image: {right_path}")
+    if left_image.shape[:2] != right_image.shape[:2]:
+        raise ValueError("left and right images must have the same dimensions")
+
+    camera_matrix_left = np.array([
+        [543.25929842, 0.0, 335.88958778],
+        [0.0, 544.52871332, 235.22355898],
+        [0.0, 0.0, 1.0],
+    ])
+    distortion_left = np.array([0.02863599, -0.04025886, 0.00029009, 0.001505, 0.0])
+    camera_matrix_right = np.array([
+        [529.5689719, 0.0, 378.87953885],
+        [0.0, 530.11494434, 228.94430362],
+        [0.0, 0.0, 1.0],
+    ])
+    distortion_right = np.array([0.01343499, -0.03646539, 0.00174531, 0.00294715, 0.0])
+    rotation = np.array([
+        [0.999519309, -0.000343247054, -0.0310005283],
+        [0.000241803441, 0.999994605, -0.00327600849],
+        [0.0310014856, 0.00326693771, 0.999513999],
+    ])
+    translation_mm = np.array([[-1143.23797379], [-7.37332447], [-66.57025742]])
+
+    image_size = (left_image.shape[1], left_image.shape[0])
+    rotation_left, rotation_right, projection_left, projection_right, _, _, _ = (
+        cv2.stereoRectify(
+            camera_matrix_left,
+            distortion_left,
+            camera_matrix_right,
+            distortion_right,
+            image_size,
+            rotation,
+            translation_mm,
+            flags=cv2.CALIB_ZERO_DISPARITY,
+            alpha=0,
+        )
+    )
+    map_left = cv2.initUndistortRectifyMap(
+        camera_matrix_left, distortion_left, rotation_left, projection_left,
+        image_size, cv2.CV_32FC1,
+    )
+    map_right = cv2.initUndistortRectifyMap(
+        camera_matrix_right, distortion_right, rotation_right, projection_right,
+        image_size, cv2.CV_32FC1,
+    )
+    rectified_left = cv2.remap(left_image, *map_left, cv2.INTER_LINEAR)
+    rectified_right = cv2.remap(right_image, *map_right, cv2.INTER_LINEAR)
+
+    output_dir = Path(__file__).resolve().parent / "lab3b_dataset"
+    output_left = output_dir / f"{left_path.stem}_rectified{left_path.suffix or '.jpg'}"
+    output_right = output_dir / f"{right_path.stem}_rectified{right_path.suffix or '.jpg'}"
+    if not cv2.imwrite(str(output_left), rectified_left):
+        raise OSError(f"Could not save rectified left image: {output_left}")
+    if not cv2.imwrite(str(output_right), rectified_right):
+        raise OSError(f"Could not save rectified right image: {output_right}")
+
+    return output_left, output_right
+
 
 def colourize(img):
     height, width = img.shape

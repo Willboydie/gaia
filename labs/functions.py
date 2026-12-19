@@ -68,41 +68,25 @@ def dynamicProgram(unaryCosts, pairwiseCosts):
 def dynamicProgramVec(unaryCosts, pairwiseCosts):
     unaryCosts = np.asarray(unaryCosts)
     pairwiseCosts = np.asarray(pairwiseCosts)
-    
-    # same preprocessing code
-    
+
     # count number of positions (i.e. pixels in the scanline), and nodes at each
     # position (i.e. the number of distinct possible disparities at each position)
     nNodesPerPosition = len(unaryCosts)
     nPosition = len(unaryCosts[0])
 
-    # define minimum cost matrix - each element will eventually contain
-    # the minimum cost to reach this node from the left hand side.
-    # We will update it as we move from left to right
-    minimumCost = np.zeros([nNodesPerPosition, nPosition])
     parents = np.zeros([nNodesPerPosition, nPosition], dtype=int)
 
-    # first column is just the unary cost: there is no previous pixel
-    minimumCost[:, 0] = unaryCosts[:, 0]
+    previousCosts = np.zeros(nNodesPerPosition)
+    previousCosts[:] = unaryCosts[:, 0]
 
-    # each column scores every current disparity against every previous one at once.
-    # rows are the previous disparity, columns are the current disparity
     for cPosition in range(1, nPosition):
-        prevCosts = np.tile(minimumCost[:, cPosition - 1], (nNodesPerPosition, 1)).T
-        currentUnary = np.tile(unaryCosts[:, cPosition], (nNodesPerPosition, 1))
-        possPathCosts = prevCosts + currentUnary + pairwiseCosts
-
-        minCost = np.min(possPathCosts, axis=0)
-        ind = np.argmin(possPathCosts, axis=0)
-
-        minimumCost[:, cPosition] = minCost
-        parents[:, cPosition] = ind
+        pathCosts = pairwiseCosts + previousCosts[:, None]
+        pathCosts += unaryCosts[:, cPosition][None, :]
+        parents[:, cPosition] = np.argmin(pathCosts, axis=0)
+        previousCosts = np.min(pathCosts, axis=0)
 
     bestPath = np.zeros([nPosition, 1])
-    minInd = np.argmin(minimumCost[:, -1])
-    bestPath[-1] = minInd
-    bestParent = parents[minInd, -1]
-    for cPosition in range(nPosition - 2, -1, -1):
-        bestPath[cPosition] = bestParent
-        bestParent = parents[bestParent, cPosition]
+    bestPath[-1, 0] = np.argmin(previousCosts)
+    for cPosition in range(nPosition - 1, 0, -1):
+        bestPath[cPosition - 1, 0] = parents[int(bestPath[cPosition, 0]), cPosition]
     return bestPath
