@@ -1,0 +1,51 @@
+{
+ "fps": 30.0,
+ "frames": 1989,
+ "compared_from_s": 2.0,
+ "smooth_s": 10.0,
+ "series": "Kabsch rotation vector projected on the running axis",
+ "views": {
+  "level 0 (black, left camera)": {
+   "camera": "calibrated-left",
+   "turn_deg": 60.35697243071395,
+   "duration_s": 66.26666666666667,
+   "mean_rate_deg_s": 0.9096258448575514,
+   "std_rate_deg_s": 0.037988729301581835,
+   "kabsch_mean_rate_deg_s": 0.9132028576450195,
+   "radius_px_median": 233.16349810535687,
+   "alive_median": 297.0,
+   "spin_axis_camera": [
+    -0.023441177051050754,
+    -0.0008859893193535556,
+    0.999724825260125
+   ]
+  },
+  "level 6 (orange, right camera)": {
+   "camera": "calibrated",
+   "turn_deg": 61.15161402214895,
+   "duration_s": 66.26666666666667,
+   "mean_rate_deg_s": 0.9207117485028501,
+   "std_rate_deg_s": 0.03564956972608154,
+   "kabsch_mean_rate_deg_s": 0.925578113509222,
+   "radius_px_median": 310.85250296217026,
+   "alive_median": 288.0,
+   "spin_axis_camera": [
+    0.00035559107205442383,
+    0.9998688108825369,
+    -0.016193658614747617
+   ]
+  }
+ },
+ "diff": {
+  "mean_diff_deg_s": -0.011085903645298812,
+  "rms_diff_deg_s": 0.029742068332801696,
+  "corr": 0.7208034282880155,
+  "smoothed_rms_diff_deg_s": 0.013036131716173712,
+  "smoothed_corr": 0.972683337395216
+ },
+ "kabsch": {
+  "mean_diff_deg_s": -0.012375255864202465,
+  "rms_diff_deg_s": 0.030210710551859105,
+  "corr": 0.7139342694658175
+ }
+}

@@ -1,2 +1,4 @@
 # Bundled ffmpeg used by take_photo.py. A system ffmpeg on PATH works instead.
 imageio-ffmpeg>=0.8.2
+# Used only for -exposure. Photos and video still go through ffmpeg.
+opencv-python>=4.8

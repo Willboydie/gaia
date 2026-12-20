@@ -1,0 +1,40 @@
+{
+ "full_rotation": {
+  "coherence": 0.9622458394116826,
+  "chance95": 0.48353792593761286,
+  "p": 0.0,
+  "band_R2": 0.9537676265261468,
+  "sway_peak_deg_s": 0.06041448349014607,
+  "mean_rate": 0.7755792816725451,
+  "share_of_rate_variance": 0.12287827633457192
+ },
+ "orange_floor6_full (600 s)": {
+  "coherence": 0.6019331675884846,
+  "chance95": 0.4015233463606601,
+  "p": 0.00125,
+  "band_R2": 0.5137171284351731,
+  "sway_peak_deg_s": 0.015059193476509662,
+  "mean_rate": 0.7825755591853467,
+  "share_of_rate_variance": 0.002018143474081961
+ },
+ "floor 2 / floor 6": {
+  "camera_corr": 0.8460376727356541,
+  "camera_corr_chance95": 0.2841044547061051,
+  "r2_mean_vs_sway": 0.9300531232617832,
+  "r2_chance95": 0.6448581183670477,
+  "r2_difference_vs_sway": 0.3514995860635999,
+  "r2_difference_chance95": 0.43759436266936547,
+  "sway_peak_deg_s": 0.028168878407846605,
+  "mean_rate": 0.6252572314534677
+ },
+ "level 0 / level 6": {
+  "camera_corr": 0.6943344312890021,
+  "camera_corr_chance95": 0.3669743412617038,
+  "r2_mean_vs_sway": 0.8222559845697832,
+  "r2_chance95": 0.6002832316338297,
+  "r2_difference_vs_sway": 0.2628560148094663,
+  "r2_difference_chance95": 0.31040552854566794,
+  "sway_peak_deg_s": 0.01784337395778328,
+  "mean_rate": 0.9152960663854837
+ }
+}

@@ -26,7 +26,8 @@ import cv2
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-VIDEO = ROOT.parent / "videos" / "arducam_20261203_132427_818.mp4"
+# Recorded as arducam_20261203_132427_818.mp4, since renamed.
+VIDEO = ROOT.parent / "videos" / "full_rotation.mp4"
 OUT = Path(__file__).resolve().parent / "out" / "time_budget"
 FOCAL = 800.0
 FRAME_MS = 1000.0 / 30.0

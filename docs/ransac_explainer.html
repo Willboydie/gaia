@@ -1,0 +1,848 @@
+<title>RANSAC Rotation Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: the same lab-bench system as the Pixel to Sphere, KLT Drift and Kabsch pages. Plain-English
+   overview, then the loop run live on a globe image, then the threshold, the mirror guard and the weights. */
+:root {
+  --bg: #eef1f4;
+  --surface: #ffffff;
+  --sunken: #f5f7f9;
+  --ink: #15202b;
+  --muted: #5a6774;
+  --line: #d3dae1;
+  --ui: #1f4f7a;      /* the two pairs RANSAC drew, and the threshold */
+  --qb: #c26400;      /* a match: where the feature went */
+  --fit: #03845d;     /* agrees with the candidate rotation */
+  --err: #ae1fbf;
+  --warn: #b42318;    /* a wrong match, or a mirror candidate */
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1318; --surface: #151c23; --sunken: #111820; --ink: #e2e8ee; --muted: #93a1ae; --line: #29343f;
+    --ui: #8cb8e6; --qb: #f5a524; --fit: #3fd3a0; --err: #e77cf5; --warn: #ff7a6b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1318; --surface: #151c23; --sunken: #111820; --ink: #e2e8ee; --muted: #93a1ae; --line: #29343f;
+  --ui: #8cb8e6; --qb: #f5a524; --fit: #3fd3a0; --err: #e77cf5; --warn: #ff7a6b;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.55; }
+.wrap {
+  max-width: 1180px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 64px;
+  display: grid; gap: 28px;
+}
+header { display: grid; gap: 8px; max-width: 76ch; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+h1 { font-family: var(--font-display); font-weight: 600; font-size: clamp(28px, 4vw, 40px); line-height: 1.1; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--font-display); font-weight: 600; font-size: 22px; margin: 0; text-wrap: balance; }
+h3 { font-family: var(--font-display); font-weight: 600; font-size: 16px; margin: 0; }
+p { margin: 0; }
+.lede { color: var(--muted); font-size: 16px; }
+.mono { font-family: var(--font-mono); }
+.c-ui { color: var(--ui); font-weight: 500; }
+.c-qb { color: var(--qb); font-weight: 500; }
+.c-fit { color: var(--fit); font-weight: 500; }
+.c-warn { color: var(--warn); font-weight: 500; }
+
+section.block { display: grid; gap: 14px; }
+.reading { display: grid; gap: 10px; max-width: 76ch; min-width: 0; }
+.reading ul { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.eq {
+  font-family: var(--font-mono); font-size: 14px; background: var(--sunken); border: 1px solid var(--line);
+  border-radius: 8px; padding: 10px 14px; overflow-x: auto; white-space: nowrap; line-height: 1.9;
+}
+.note { font-size: 13px; color: var(--muted); max-width: 90ch; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+
+/* the loop, as numbered steps */
+.steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; counter-reset: st; }
+.steps li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; counter-increment: st; }
+.steps li::before {
+  content: counter(st); font-family: var(--font-mono); font-size: 13px; font-weight: 500; color: var(--ui);
+  width: 26px; height: 26px; border: 1.5px solid var(--ui); border-radius: 50%; display: grid; place-items: center;
+}
+.steps b { font-weight: 600; }
+.steps .loop::before { border-style: dashed; }
+.aside { background: var(--sunken); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; gap: 6px; font-size: 14px; }
+.aside h3 { font-size: 14px; }
+.aside p { color: var(--muted); }
+
+.diagram { padding: 12px; overflow-x: auto; }
+.diagram svg { width: 100%; min-width: 680px; height: auto; display: block; }
+svg text { font-family: var(--font-mono); font-size: 12px; fill: var(--muted); }
+svg .t-ink { fill: var(--ink); }
+svg .t-big { font-size: 13.5px; fill: var(--ink); font-weight: 500; }
+svg .box { fill: var(--sunken); stroke: var(--line); stroke-width: 1.5; }
+svg .box-ui { fill: var(--sunken); stroke: var(--ui); stroke-width: 1.5; }
+svg .s-muted { stroke: var(--muted); fill: none; }
+svg .s-ui { stroke: var(--ui); fill: none; }
+svg .f-muted { fill: var(--muted); }
+svg .f-ui { fill: var(--ui); }
+
+/* instruments */
+.inst { display: grid; grid-template-columns: minmax(0, 290px) minmax(0, 1fr); overflow: hidden; }
+.side { padding: 16px; border-right: 1px solid var(--line); display: grid; gap: 13px; align-content: start; }
+.main { padding: 16px; display: grid; gap: 14px; align-content: start; min-width: 0; }
+.views { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.view { display: grid; gap: 6px; min-width: 0; align-content: start; }
+.view .cap { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.view .cap b { color: var(--ink); font-weight: 600; }
+canvas { display: block; width: 100%; max-width: 100%; }
+.sq { aspect-ratio: 1 / 1; border-radius: 8px; background: var(--sunken); }
+.wide { aspect-ratio: 16 / 4.2; border-radius: 8px; background: var(--sunken); cursor: pointer; }
+.chart { aspect-ratio: 16 / 6; border-radius: 8px; background: var(--sunken); }
+.ctl { display: grid; gap: 2px; }
+.ctl label { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); }
+.ctl output { font-family: var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+input[type="range"] { width: 100%; accent-color: var(--ui); }
+.chk { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--muted); }
+.chk input { accent-color: var(--ui); margin-top: 3px; }
+.chk b { color: var(--ink); font-weight: 500; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button {
+  font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--sunken); color: var(--ink); cursor: pointer;
+}
+button.primary { background: var(--ui); color: var(--surface); border-color: var(--ui); font-weight: 600; }
+button:hover { border-color: var(--ui); }
+button:focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }
+button:disabled { opacity: 0.5; cursor: default; }
+dl.vals { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; font-size: 13.5px; }
+dl.vals dt { color: var(--muted); }
+dl.vals dd { margin: 0; font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+dd.bad { color: var(--warn); }
+dd.good { color: var(--fit); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.sw.ring { background: transparent !important; border: 2px solid; }
+.sw.bar { width: 14px; height: 3px; border-radius: 2px; }
+.status { font-family: var(--font-mono); font-size: 13px; padding: 8px 10px; border-radius: 8px; background: var(--sunken); border: 1px solid var(--line); }
+.box { background: var(--sunken); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.box h3 { font-size: 13.5px; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 2px; }
+.tile .k { font-size: 12px; color: var(--muted); }
+.tile .v { font-family: var(--font-mono); font-size: 16px; font-variant-numeric: tabular-nums; }
+.progress { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); }
+.tablewrap { overflow-x: auto; }
+table.simple { border-collapse: collapse; width: 100%; font-size: 14px; }
+table.simple th, table.simple td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.simple th { color: var(--muted); font-weight: 500; }
+table.simple td.num { font-family: var(--font-mono); white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.card { padding: 14px 16px; display: grid; gap: 6px; align-content: start; }
+.card p { font-size: 14px; color: var(--muted); }
+
+@media (max-width: 900px) {
+  .two, .inst, .cards { grid-template-columns: 1fr; }
+  .side { border-right: 0; border-bottom: 1px solid var(--line); }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .views { grid-template-columns: 1fr; }
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Task 3 · Rotation estimation · Step 4, made robust</div>
+    <h1>RANSAC: find the rotation most matches agree on, then fit it properly</h1>
+    <p class="lede">Kabsch trusts every match it is given, so a handful of wrong matches can drag its answer off. RANSAC first works out which matches to trust by letting tiny random samples propose rotations and counting how many other matches agree. Only then does Kabsch run, on the matches that agreed.</p>
+  </header>
+
+  <!-- ===================================================== overview -->
+  <section class="block" aria-labelledby="h-over">
+    <h2 id="h-over">Why we need it, and how it works</h2>
+    <div class="two">
+      <div class="reading">
+        <p><b>The problem.</b> Kabsch minimises the sum of <i>squared</i> gaps. A match that is 30 px wrong counts 100 times as much as one that is 3 px off, so a few wrong matches can pull the whole rotation towards them. Trackers do produce wrong matches: a corner jumps to a similar-looking corner nearby, or ORB pairs two features that merely look alike.</p>
+        <p><b>The idea.</b> Think of the matches as witnesses, some of whom are lying. Pick two at random and work out the story they imply, here a rotation of the globe. Then ask everyone else whether that story fits what they saw. If both picks were honest, every honest witness agrees. If either was lying, the story is nonsense and almost nobody agrees, because liars don't tell the same lie. Repeat many times and keep the story with the most agreement.</p>
+        <p><b>Why two pairs.</b> A rotation has 3 unknowns (an axis direction and an angle). One matched arrow gives 2 numbers (a direction on the sphere), which leaves spin around that arrow undetermined. Two non-parallel arrows give 4 numbers, enough to fix the rotation. Using the smallest possible sample gives the best chance that every pick is honest.</p>
+        <p><b>Why not stop there.</b> A rotation built from two noisy matches is rough. Once we know who agrees, Kabsch on all of them averages out the noise. That final fit is where the weights come in.</p>
+      </div>
+      <div class="reading">
+        <p><b>The loop in our code</b> (<span class="mono">ransac_rotation()</span> in <span class="mono">rotation/compare_trackers.py</span>):</p>
+        <ol class="steps">
+          <li><div><b>Draw two matches at random.</b> If their arrows are almost parallel (|pᵢ·pⱼ| &gt; 0.9995, within about 1.8°), skip this try: spin around their shared direction would be undetermined.</div></li>
+          <li><div><b>Fit a candidate rotation to just those two</b> with Kabsch, unweighted and with the mirror guard.</div></li>
+          <li><div><b>Count who agrees.</b> A match agrees if the candidate puts its first-frame arrow within 0.64° of its second-frame arrow. That is 3 px at the centre of a disc of radius 267 px.</div></li>
+          <li><div><b>Keep the candidate with the most agreers.</b></div></li>
+          <li class="loop"><div><b>Repeat steps 1 to 4, 400 times.</b> The random generator is seeded, so a run is repeatable.</div></li>
+          <li><div><b>Polish.</b> Fit Kabsch to all the agreers, now <i>with</i> the weights w. Recount who agrees with the new rotation, and fit again. Two rounds in total.</div></li>
+          <li><div><b>Give up</b> if fewer than 3 matches agreed with the best candidate.</div></li>
+        </ol>
+      </div>
+    </div>
+    <div class="panel diagram" role="img" aria-label="Flow: draw 2 matches, fit with Kabsch and the mirror guard, count agreers within 3 px, keep the best, repeat 400 times, then polish with weighted Kabsch on the agreers twice.">
+      <svg viewBox="0 0 980 190" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-muted"></path></marker>
+          <marker id="ahu" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="f-ui"></path></marker>
+        </defs>
+        <rect x="10" y="40" width="150" height="66" rx="8" class="box"></rect>
+        <text x="85" y="66" text-anchor="middle" class="t-big">draw 2 matches</text>
+        <text x="85" y="88" text-anchor="middle">at random</text>
+        <line x1="160" y1="73" x2="196" y2="73" class="s-muted" stroke-width="1.5" marker-end="url(#ah)"></line>
+        <rect x="198" y="40" width="170" height="66" rx="8" class="box"></rect>
+        <text x="283" y="66" text-anchor="middle" class="t-big">Kabsch on the 2</text>
+        <text x="283" y="88" text-anchor="middle">+ mirror guard, no w</text>
+        <line x1="368" y1="73" x2="404" y2="73" class="s-muted" stroke-width="1.5" marker-end="url(#ah)"></line>
+        <rect x="406" y="40" width="170" height="66" rx="8" class="box"></rect>
+        <text x="491" y="66" text-anchor="middle" class="t-big">count agreers</text>
+        <text x="491" y="88" text-anchor="middle">gap &lt; 3 px (0.64°)</text>
+        <line x1="576" y1="73" x2="612" y2="73" class="s-muted" stroke-width="1.5" marker-end="url(#ah)"></line>
+        <rect x="614" y="40" width="150" height="66" rx="8" class="box"></rect>
+        <text x="689" y="66" text-anchor="middle" class="t-big">most so far?</text>
+        <text x="689" y="88" text-anchor="middle">keep it</text>
+        <path d="M 689 106 L 689 150 L 85 150 L 85 110" class="s-ui" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ahu)"></path>
+        <text x="387" y="170" text-anchor="middle" class="t-ink">repeat 400 times</text>
+        <line x1="764" y1="73" x2="800" y2="73" class="s-muted" stroke-width="1.5" marker-end="url(#ah)"></line>
+        <rect x="802" y="30" width="168" height="86" rx="8" class="box-ui"></rect>
+        <text x="886" y="56" text-anchor="middle" class="t-big">polish × 2</text>
+        <text x="886" y="78" text-anchor="middle">weighted Kabsch</text>
+        <text x="886" y="98" text-anchor="middle">on the agreers</text>
+        <text x="886" y="20" text-anchor="middle">the weights act here only</text>
+      </svg>
+    </div>
+  </section>
+
+  <!-- ===================================================== live -->
+  <section class="block" aria-labelledby="h-live">
+    <h2 id="h-live">Watch it run on a globe image</h2>
+    <div class="reading">
+      <p>The disc below is the globe as the camera sees it, at our clip's scale (radius 267 px). Features are spread over the inner 70% of the disc, as in our pipeline. Each orange arrow is a match: where the feature was, and where the tracker says it went. Good matches follow the true rotation plus a little tracking error. Wrong matches land 5 to 40 px away from where they should. The rotation is exaggerated so the arrows are visible; ours turns about 1.4° between the frames we compare.</p>
+      <p>The page has already run all the tries and the polish. Step through the tries to see what each candidate did, or click the history chart to jump to one.</p>
+    </div>
+    <div class="panel inst">
+      <div class="side">
+        <div class="ctl"><label for="n1">Matches <output id="n1o">80</output></label><input id="n1" type="range" min="10" max="200" step="1" value="80"></div>
+        <div class="ctl"><label for="out1">Wrong matches <output id="out1o">35%</output></label><input id="out1" type="range" min="0" max="85" step="1" value="35"></div>
+        <div class="ctl"><label for="nz1">Tracking error, per axis <output id="nz1o">0.7 px</output></label><input id="nz1" type="range" min="0" max="4" step="0.1" value="0.7"></div>
+        <div class="ctl"><label for="thr1">Agreement threshold <output id="thr1o">3.0 px</output></label><input id="thr1" type="range" min="0.5" max="15" step="0.5" value="3"></div>
+        <div class="ctl"><label for="ang1">True rotation <output id="ang1o">6°</output></label><input id="ang1" type="range" min="0.5" max="15" step="0.5" value="6"></div>
+        <div class="ctl"><label for="k1">Tries <output id="k1o">400</output></label><input id="k1" type="range" min="10" max="1000" step="10" value="400"></div>
+        <label class="chk"><input id="guard1" type="checkbox" checked><span><b>Mirror guard</b> on every Kabsch fit</span></label>
+        <label class="chk"><input id="w1" type="checkbox" checked><span><b>Weights in the polish</b>, w = −n·d clipped to [0.05, 1]</span></label>
+        <label class="chk"><input id="rev1" type="checkbox" checked><span><b>Show which matches are wrong</b> (RANSAC never sees this)</span></label>
+        <div class="row">
+          <button id="prev1" type="button" aria-label="Previous try">◀ Try</button>
+          <button id="next1" type="button" aria-label="Next try">Try ▶</button>
+          <button id="play1" type="button">Play tries</button>
+        </div>
+        <div class="row">
+          <button id="best1" type="button">Best try</button>
+          <button id="final1" class="primary" type="button">Polished result</button>
+          <button id="new1" type="button">New scene</button>
+        </div>
+      </div>
+      <div class="main">
+        <div class="status" id="status1" aria-live="polite">—</div>
+        <div class="views">
+          <div class="view">
+            <div class="cap"><b>The globe image</b><span id="cap1a">matches and agreers</span></div>
+            <canvas id="disc" class="sq" aria-label="Globe disc with match arrows; agreers filled green"></canvas>
+          </div>
+          <div class="view">
+            <div class="cap"><b>Every match's gap</b><span>q − R p, in px at the disc centre</span></div>
+            <canvas id="gaps" class="sq" aria-label="Scatter of every match's gap under the shown rotation, with the threshold circle"></canvas>
+          </div>
+        </div>
+        <div class="legend">
+          <span><i class="sw bar" style="background:var(--qb)"></i>good match</span>
+          <span><i class="sw bar" style="background:var(--warn)"></i>wrong match</span>
+          <span><i class="sw" style="background:var(--fit)"></i>agrees with the shown rotation</span>
+          <span><i class="sw ring" style="border-color:var(--muted)"></i>disagrees</span>
+          <span><i class="sw ring" style="border-color:var(--ui)"></i>the 2 matches this try drew</span>
+          <span><i class="sw ring" style="border-color:var(--ui); border-style:dashed"></i>threshold</span>
+        </div>
+        <div class="view">
+          <div class="cap"><b>History: agreers per try</b><span>click to jump to a try</span></div>
+          <canvas id="hist" class="wide" aria-label="Number of agreers for each try, with the best so far"></canvas>
+          <div class="legend">
+            <span><i class="sw" style="background:var(--muted)"></i>a try</span>
+            <span><i class="sw" style="background:var(--warn)"></i>a mirror candidate (guard off)</span>
+            <span><i class="sw bar" style="background:var(--fit)"></i>best so far</span>
+            <span><i class="sw bar" style="background:var(--ui)"></i>matches that are actually good</span>
+          </div>
+        </div>
+        <dl class="vals">
+          <dt>Polished: good matches kept</dt><dd id="r1-good">—</dd>
+          <dt>Polished: wrong matches let in</dt><dd id="r1-bad">—</dd>
+          <dt>Polished: rotation error</dt><dd id="r1-err">—</dd>
+          <dt>Plain Kabsch on everything: rotation error</dt><dd id="r1-plain">—</dd>
+          <dt>Mirror candidates / skipped tries</dt><dd id="r1-mir">—</dd>
+        </dl>
+        <div class="box">
+          <h3>Repeat it 200 times with these settings</h3>
+          <div class="row"><button id="trial1" class="primary" type="button">Run 200 trials</button><span class="progress" id="trialmsg">Each trial draws a new scene and runs the whole process.</span></div>
+          <div class="tiles">
+            <div class="tile"><span class="k">Plain Kabsch, median error</span><span class="v" id="t-plain">—</span></div>
+            <div class="tile"><span class="k">RANSAC, no weights</span><span class="v" id="t-now">—</span></div>
+            <div class="tile"><span class="k">RANSAC, with weights</span><span class="v" id="t-w">—</span></div>
+            <div class="tile"><span class="k">Wrong answer (&gt; 1°) or gave up</span><span class="v" id="t-fail">—</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="reading">
+      <p><b>Things to try.</b></p>
+      <ul>
+        <li><b>A bad try.</b> Step back to try 1 or 2. If either drawn match is wrong, the gap plot is a smear and only a few matches sit inside the threshold circle. A try that drew two good matches makes the good ones collapse into a tight blob inside the circle.</li>
+        <li><b>Many wrong matches.</b> Push wrong matches to 80% and tries down to 30, then run 200 trials. About one trial in five now goes wrong, because none of its 30 tries drew two good matches. It rarely gives up: more often it settles on a rotation that a few wrong matches happen to agree on. With 400 tries the failures disappear. The odds are worked out in the mirror-guard section below.</li>
+        <li><b>The guard off.</b> Untick the mirror guard and look at the history: about half the tries are red mirror candidates, and they score badly. Click one to see that its agreers lie along a narrow band.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ===================================================== threshold -->
+  <section class="block" aria-labelledby="h-thr">
+    <h2 id="h-thr">The 3 px threshold</h2>
+    <div class="two">
+      <div class="reading">
+        <p><b>What it is.</b> The threshold decides who counts as agreeing. It is set in pixels, because that is how we think about tracking error, and converted to an angle on the sphere using the disc radius in the first frame:</p>
+        <div class="eq">θ_thr = 3 px / 267.4 px = 0.0112 rad = 0.64°</div>
+        <p>Every match is then held to the same angle: the angle between its second-frame arrow q and the candidate's prediction Rp.</p>
+        <p><b>What it should be.</b> It must be wide enough to let good matches through despite their normal tracking error, and narrow enough to keep wrong ones out. If a good match's error is Gaussian with σ px per axis, the length of its gap follows a Rayleigh distribution, and 95% of good matches fall within</p>
+        <div class="eq">r₉₅ = 2.45 σ<br>3 px keeps 95% of good matches near the centre if σ ≤ 1.2 px</div>
+        <p>The sweep on the right checks this on the scene settings above.</p>
+        <p><b>Too tight</b> (left side of the plot): good matches are thrown away and candidates built from two noisy matches can't gather enough agreers, so the polish runs on few matches and gets noisier. <b>Too loose</b> (right side): wrong matches that landed close to the right place get in and bias the answer.</p>
+        <p><b>The rim is held to a stricter standard.</b> Near the rim the surface is seen edge-on, so a 1 px error in the direction towards the rim is a bigger angle on the sphere, by 1 / cos φ, where φ is the angle between the surface and the line of sight. The same 0.64° therefore allows only 3 px × cos φ of error in that direction. At the edge of our trackable area (70% of the radius, cos φ = 0.71) that is about 2.1 px. Rim matches are dropped more often for the same pixel error. This is a hard version of what the weights do softly.</p>
+      </div>
+      <div class="reading">
+        <div class="panel" style="padding:14px; display:grid; gap:10px">
+          <div class="row"><button id="sweep" class="primary" type="button">Sweep the threshold</button><span class="progress" id="sweepmsg">Runs 20 scenes at each of 15 thresholds, using the settings above, with 200 tries each.</span></div>
+          <div class="view">
+            <div class="cap"><b>Who gets in</b><span>% of each kind</span></div>
+            <canvas id="sw1" class="chart" aria-label="Share of good matches kept and wrong matches let in against the threshold"></canvas>
+          </div>
+          <div class="view">
+            <div class="cap"><b>Polished rotation error</b><span>median, degrees</span></div>
+            <canvas id="sw2" class="chart" aria-label="Median rotation error against the threshold"></canvas>
+          </div>
+          <div class="legend">
+            <span><i class="sw bar" style="background:var(--fit)"></i>good matches kept</span>
+            <span><i class="sw bar" style="background:var(--warn)"></i>wrong matches let in</span>
+            <span><i class="sw bar" style="background:var(--ink)"></i>rotation error</span>
+            <span><i class="sw bar" style="background:var(--ui)"></i>current threshold</span>
+            <span><i class="sw bar" style="background:var(--muted)"></i>2.45 σ</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== mirror guard -->
+  <section class="block" aria-labelledby="h-mirror">
+    <h2 id="h-mirror">The mirror guard, and why RANSAC needs it</h2>
+    <div class="two">
+      <div class="reading">
+        <p><b>The problem it solves.</b> Each try fits Kabsch to exactly two matches. Two arrows from the centre span a flat plane, so the matrix H has no information in the third direction: its smallest stretch value σ₃ is zero. A rotation and a mirror reflection through that plane then fit the two matches equally well, and the SVD picks the sign of the third axis arbitrarily. Without a guard, about half of all candidates are mirror images.</p>
+        <p><b>What the guard does.</b> Kabsch computes d = det(V Uᵀ). If d = −1, the candidate is a mirror, and the guard flips the third axis back: R = V·diag(1, 1, d)·Uᵀ. With two matches that axis carries no evidence, so the flip costs nothing and the two drawn matches still fit exactly. Our <span class="mono">kabsch()</span> always applies it.</p>
+        <p><b>Why it's required.</b></p>
+        <ul>
+          <li><b>Every candidate must be a motion the globe can make.</b> A mirror candidate maps the two drawn arrows correctly but throws every other arrow to its reflection through their plane. Only matches lying close to that plane agree, which is the narrow band you see in the live demo. Its count is meaningless.</li>
+          <li><b>Without it, half the tries are wasted.</b> A try only helps if it draws two good matches <i>and</i> yields a rotation. That halves the chance per try, as the chart shows.</li>
+          <li><b>With awkward feature layouts, a mirror could win.</b> If the trackable features happened to lie near one plane through the centre, say along a single band of the globe, a mirror candidate's band of agreers could beat honest candidates, and the polish would then fit a mirror.</li>
+        </ul>
+        <p>The near-parallel check in step 1 handles the other degenerate case. If the two arrows are almost parallel, σ₂ is near zero too, and spin around their shared direction is undetermined. No guard can fix that, so the try is skipped.</p>
+      </div>
+      <div class="reading">
+        <div class="panel" style="padding:14px; display:grid; gap:10px">
+          <div class="ctl"><label for="kodds">Number of tries <output id="koddso">400</output></label><input id="kodds" type="range" min="10" max="1000" step="10" value="400"></div>
+          <div class="view">
+            <div class="cap"><b>Chance that at least one try draws two good matches</b><span>and gives a rotation</span></div>
+            <canvas id="odds" class="chart" aria-label="Probability of success against the fraction of good matches, with and without the guard"></canvas>
+          </div>
+          <div class="legend">
+            <span><i class="sw bar" style="background:var(--fit)"></i>with the guard: 1 − (1 − ε²)ᴷ</span>
+            <span><i class="sw bar" style="background:var(--warn)"></i>without: 1 − (1 − ε²/2)ᴷ</span>
+          </div>
+          <dl class="vals">
+            <dt>Good-match share needed for 99.9%, with guard</dt><dd id="o-g">—</dd>
+            <dt>Without guard</dt><dd id="o-ng">—</dd>
+          </dl>
+          <p class="note">ε is the share of matches that are good. The formula ignores that a pair is drawn without repeats and that near-parallel tries are skipped; both change it very little. The marks show our clip's agreement rates (KLT 98%, SIFT 92%, ORB 71%). At those rates 400 tries are far more than enough either way, so on our data the guard matters for correctness rather than for the odds.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== weights -->
+  <section class="block" aria-labelledby="h-w">
+    <h2 id="h-w">The role of the weights</h2>
+    <div class="two">
+      <div class="reading">
+        <p><b>What they are.</b> w = −n·d, the cosine of the angle between the surface normal n at the feature and the camera ray d, clipped to [0.05, 1]. It is 1 at the centre of the disc and falls towards the rim, where the surface is seen edge-on and a pixel of tracking error is a bigger angle on the sphere.</p>
+        <p><b>Where they act in RANSAC.</b> In one place only:</p>
+        <div class="tablewrap">
+          <table class="simple">
+            <thead><tr><th>Stage</th><th>Weights used?</th><th>Why</th></tr></thead>
+            <tbody>
+              <tr><td>Fit a candidate to 2 matches</td><td>No</td><td>Two exact matches pin the rotation down almost completely; there is nothing to average.</td></tr>
+              <tr><td>Count agreers</td><td>No</td><td>Each match is in or out, and counts 1. The angular threshold already treats rim matches more strictly.</td></tr>
+              <tr><td>Polish on the agreers</td><td>Yes</td><td>Many matches to average: noisier rim matches get less say in the final rotation.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="reading">
+        <p><b>What that means.</b> The weights never decide who is trusted; the threshold does. They decide how much each trusted match moves the final answer. They have one indirect effect on membership: the first polish changes the rotation slightly, the agreers are recounted against it, and a borderline match can move in or out before the second polish.</p>
+        <p><b>How much they help: in this setup, almost nothing.</b> Compare the "no weights" and "with weights" tiles in the 200-trial box above. With 2 px of tracking error they came out at 0.215° and 0.217°, which is no measurable difference, even though rim matches really are noisier on the sphere in this simulation (the noise is added in image pixels). There are two reasons. Our trackable area stops at 70% of the radius, where the weight is still 0.71, so the weights only range from 0.71 to 1. And the threshold has already removed the rim matches with large errors. The weights could matter if we tracked closer to the rim, where the weight drops towards 0.05.</p>
+        <div class="aside">
+          <h3>A variant we don't use</h3>
+          <p>Agreement could be scored as the sum of agreers' weights instead of a count, so that a candidate supported by central matches beats one supported by rim matches. With our high agreement rates the plain count already finds the right candidate, so the extra complexity isn't needed.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== ours -->
+  <section class="block" aria-labelledby="h-ours">
+    <h2 id="h-ours">What this means for our globe</h2>
+    <div class="cards">
+      <div class="panel card">
+        <h3>Our numbers</h3>
+        <p>Disc radius 267.4 px, threshold 3 px = 0.64°, 400 tries, seed 0. On the test clip the share of matches agreeing at the last frame was 98 to 99% for KLT, 92% for SIFT and 71% for ORB. Even ORB's rate makes the chance of 400 tries all failing negligible, far below 10⁻¹⁰⁰.</p>
+      </div>
+      <div class="panel card">
+        <h3>What RANSAC can't see</h3>
+        <p>RANSAC finds the rotation most matches agree on. If every track drifts in the same way, as frame-to-frame KLT does, they all agree on a slightly wrong rotation and every one passes. Shared errors have to be caught before this step, for example with keyframes or an appearance check.</p>
+      </div>
+      <div class="panel card">
+        <h3>Choosing the threshold</h3>
+        <p>3 px is right if our good matches' tracking error is about 1.2 px per axis or less. It is worth measuring: take the residuals of the accepted matches, which the script already returns, and check that about 95% are under 3 px. If they are much smaller, the threshold can be tightened to keep out near-miss wrong matches.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var D2R = Math.PI / 180, R2D = 180 / Math.PI, RPX = 267.4, INNER = 0.7;
+
+  /* ------------------------------------------------------------ helpers */
+  function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function gauss(r) { var u = 1 - r(), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+  function tokens() {
+    var cs = getComputedStyle(document.documentElement), g = function (n) { return cs.getPropertyValue(n).trim(); };
+    return { surface: g("--surface"), sunken: g("--sunken"), ink: g("--ink"), muted: g("--muted"), line: g("--line"), ui: g("--ui"),
+      qb: g("--qb"), fit: g("--fit"), err: g("--err"), warn: g("--warn"), mono: g("--font-mono") };
+  }
+  function fit(c) {
+    var r = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    var w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    return { w: w, h: h, dpr: dpr };
+  }
+  function dot(ctx, x, y, r, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+  function ring(ctx, x, y, r, col, lw, dash) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+  function line(ctx, x0, y0, x1, y1, col, lw, dash) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]); }
+  function arrow(ctx, x0, y0, x1, y1, col, lw, head) {
+    line(ctx, x0, y0, x1, y1, col, lw);
+    var dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 1) return;
+    var ux = dx / L, uy = dy / L, h = Math.min(head, L * 0.45);
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x1, y1);
+    ctx.lineTo(x1 - ux * h - uy * h * 0.45, y1 - uy * h + ux * h * 0.45);
+    ctx.lineTo(x1 - ux * h + uy * h * 0.45, y1 - uy * h - ux * h * 0.45); ctx.closePath(); ctx.fill();
+  }
+  function median(a) { if (!a.length) return NaN; a = a.slice().sort(function (x, y) { return x - y; }); var m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; }
+
+  /* ------------------------------------------------------------ 3-vectors, 3x3 matrices, Kabsch (as on the Kabsch page) */
+  function vdot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function vcross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function vnorm(a) { var l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
+  function mv(M, v) { return [M[0][0] * v[0] + M[0][1] * v[1] + M[0][2] * v[2], M[1][0] * v[0] + M[1][1] * v[1] + M[1][2] * v[2], M[2][0] * v[0] + M[2][1] * v[1] + M[2][2] * v[2]]; }
+  function mm(A, B) { var C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++) C[i][j] = A[i][0] * B[0][j] + A[i][1] * B[1][j] + A[i][2] * B[2][j]; return C; }
+  function mt(A) { return [[A[0][0], A[1][0], A[2][0]], [A[0][1], A[1][1], A[2][1]], [A[0][2], A[1][2], A[2][2]]]; }
+  function det3(M) { return M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]); }
+  function fromCols(a, b, c) { return [[a[0], b[0], c[0]], [a[1], b[1], c[1]], [a[2], b[2], c[2]]]; }
+  function rodrigues(axis, ang) {
+    var n = vnorm(axis), x = n[0], y = n[1], z = n[2], c = Math.cos(ang), s = Math.sin(ang), C = 1 - c;
+    return [[c + x * x * C, x * y * C - z * s, x * z * C + y * s], [y * x * C + z * s, c + y * y * C, y * z * C - x * s], [z * x * C - y * s, z * y * C + x * s, c + z * z * C]];
+  }
+  function rotAngle(R) { return Math.acos(Math.max(-1, Math.min(1, (R[0][0] + R[1][1] + R[2][2] - 1) / 2))); }
+  function angBetween(a, b) { return Math.acos(Math.max(-1, Math.min(1, vdot(a, b)))); }
+  function eigSym(S) {
+    var A = S.map(function (r) { return r.slice(); }), V = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], pairs = [[0, 1], [0, 2], [1, 2]];
+    for (var sweep = 0; sweep < 60; sweep++) {
+      var off = A[0][1] * A[0][1] + A[0][2] * A[0][2] + A[1][2] * A[1][2];
+      if (off < 1e-30) break;
+      for (var k = 0; k < 3; k++) {
+        var p = pairs[k][0], q = pairs[k][1], apq = A[p][q];
+        if (Math.abs(apq) < 1e-300) continue;
+        var th = (A[q][q] - A[p][p]) / (2 * apq), t = (th >= 0 ? 1 : -1) / (Math.abs(th) + Math.sqrt(th * th + 1));
+        var c = 1 / Math.sqrt(t * t + 1), s = t * c, i, x, y;
+        for (i = 0; i < 3; i++) { x = A[i][p]; y = A[i][q]; A[i][p] = c * x - s * y; A[i][q] = s * x + c * y; }
+        for (i = 0; i < 3; i++) { x = A[p][i]; y = A[q][i]; A[p][i] = c * x - s * y; A[q][i] = s * x + c * y; }
+        for (i = 0; i < 3; i++) { x = V[i][p]; y = V[i][q]; V[i][p] = c * x - s * y; V[i][q] = s * x + c * y; }
+      }
+    }
+    var vals = [A[0][0], A[1][1], A[2][2]], idx = [0, 1, 2].sort(function (a, b) { return vals[b] - vals[a]; });
+    return { vals: idx.map(function (i) { return vals[i]; }), vecs: idx.map(function (i) { return [V[0][i], V[1][i], V[2][i]]; }) };
+  }
+  // H = U diag(sig) V^T. With sigma3 = 0 the sign of the third axis is arbitrary, as in any SVD library: pick it at random.
+  function svd3(H, rnd) {
+    var e = eigSym(mm(mt(H), H)), sig = e.vals.map(function (v) { return Math.sqrt(Math.max(0, v)); }), v = e.vecs;
+    if (!(sig[1] > 1e-12 * Math.max(1e-300, sig[0]))) return null;
+    var u1 = vnorm(mv(H, v[0])), u2 = mv(H, v[1]);
+    var k = vdot(u2, u1); u2 = vnorm([u2[0] - k * u1[0], u2[1] - k * u1[1], u2[2] - k * u1[2]]);
+    var u3;
+    if (sig[2] > 1e-6 * sig[0]) u3 = vnorm(mv(H, v[2]));
+    else { u3 = vcross(u1, u2); if (rnd() < 0.5) u3 = [-u3[0], -u3[1], -u3[2]]; sig[2] = 0; }
+    return { U: fromCols(u1, u2, u3), V: fromCols(v[0], v[1], v[2]), sig: sig };
+  }
+  function kabsch(P, Q, W, idx, guard, rnd) {
+    var H = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    for (var n = 0; n < idx.length; n++) {
+      var p = P[idx[n]], q = Q[idx[n]], w = W ? W[idx[n]] : 1;
+      for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++) H[i][j] += w * p[i] * q[j];
+    }
+    var s = svd3(H, rnd); if (!s) return null;
+    var VUt = mm(s.V, mt(s.U)), d = det3(VUt) < 0 ? -1 : 1;
+    var R = (guard && d < 0) ? mm(mm(s.V, [[1, 0, 0], [0, 1, 0], [0, 0, -1]]), mt(s.U)) : VUt;
+    return { R: R, mirror: det3(R) < 0 };
+  }
+  function residual(R, p, q) { return angBetween(q, mv(R, p)); }
+
+  /* ------------------------------------------------------------ the scene: an orthographic view of the globe */
+  var AXIS = vnorm([0.12, 1, 0.15]);
+  function lift(x, y) { var r2 = x * x + y * y; if (r2 > 0.9999) { var s = Math.sqrt(0.9999 / r2); x *= s; y *= s; r2 = 0.9999; } return [x, y, Math.sqrt(1 - r2)]; }
+  function makeScene(o, seed) {
+    var r = mulberry32(seed), R = rodrigues(AXIS, o.ang * D2R), P = [], Q = [], bad = [], W = [];
+    for (var i = 0; i < o.n; i++) {
+      var rho = INNER * Math.sqrt(r()), ph = 2 * Math.PI * r(), p = lift(rho * Math.cos(ph), rho * Math.sin(ph)), qt = mv(R, p);
+      var isBad = r() < o.outl / 100, gx = gauss(r), gy = gauss(r), L = 5 + 35 * r(), a2 = 2 * Math.PI * r(), x, y;
+      if (isBad) { x = qt[0] + L * Math.cos(a2) / RPX; y = qt[1] + L * Math.sin(a2) / RPX; }
+      else { x = qt[0] + o.noise * gx / RPX; y = qt[1] + o.noise * gy / RPX; }
+      var q = lift(x, y);
+      P.push(p); Q.push(q); bad.push(isBad); W.push(Math.max(0.05, Math.min(1, q[2])));   // w = -n.d with d = (0,0,-1)
+    }
+    return { P: P, Q: Q, bad: bad, W: W, R: R };
+  }
+  // steps 1 to 5, exactly as ransac_rotation(): 2-match fits without weights, plain count, strict ">" keeps the first best
+  function runTries(sc, o, rnd) {
+    var n = sc.P.length, thr = o.thr / RPX, tries = [], best = null;
+    for (var it = 0; it < o.K; it++) {
+      var a = Math.floor(rnd() * n), b = Math.floor(rnd() * (n - 1)); if (b >= a) b++;
+      var t = { a: a, b: b, skip: false, count: 0, mirror: false, R: null };
+      if (Math.abs(vdot(sc.P[a], sc.P[b])) > 0.9995) t.skip = true;
+      else {
+        var f = kabsch(sc.P, sc.Q, null, [a, b], o.guard, rnd);
+        if (!f) t.skip = true;
+        else {
+          t.R = f.R; t.mirror = f.mirror;
+          for (var j = 0; j < n; j++) if (residual(f.R, sc.P[j], sc.Q[j]) < thr) t.count++;
+          if (!best || t.count > best.count) { best = t; t.isBest = true; }
+        }
+      }
+      t.bestSoFar = best ? best.count : 0;
+      tries.push(t);
+    }
+    return { tries: tries, best: best };
+  }
+  // steps 6 and 7: two rounds of Kabsch on the agreers (weighted if asked), recounting in between
+  function polish(sc, o, best, useW, rnd) {
+    if (!best || best.count < 3) return null;
+    var thr = o.thr / RPX, n = sc.P.length, inl = [], R = null, j;
+    for (j = 0; j < n; j++) if (residual(best.R, sc.P[j], sc.Q[j]) < thr) inl.push(j);
+    for (var k = 0; k < 2; k++) {
+      if (inl.length < 3) return null;
+      var f = kabsch(sc.P, sc.Q, useW ? sc.W : null, inl, o.guard, rnd); if (!f) return null;
+      R = f.R; inl = [];
+      for (j = 0; j < n; j++) if (residual(R, sc.P[j], sc.Q[j]) < thr) inl.push(j);
+    }
+    return { R: R, inl: inl, mirror: det3(R) < 0 };
+  }
+  function rotErr(R, Rt) { return rotAngle(mm(R, mt(Rt))) * R2D; }
+  function plainKabsch(sc, o, rnd) { var all = sc.P.map(function (p, i) { return i; }); return kabsch(sc.P, sc.Q, null, all, o.guard, rnd); }
+
+  /* ============================================================ live instrument */
+  var s1 = { n: 80, outl: 35, noise: 0.7, thr: 3, ang: 6, K: 400, guard: true, useW: true, reveal: true, seed: 5 };
+  var run = null, view = -1, playing = null;
+  function recompute() {
+    var sc = makeScene(s1, s1.seed * 7919 + 17), rnd = mulberry32(s1.seed * 131 + 7);
+    var tr = runTries(sc, s1, rnd), pol = polish(sc, s1, tr.best, s1.useW, rnd), pk = plainKabsch(sc, s1, rnd);
+    run = { sc: sc, tries: tr.tries, best: tr.best, pol: pol, plain: pk };
+    view = -1; stopPlay(); drawAll1(); readout1();
+  }
+  function shown() {
+    if (view < 0) return { R: run.pol ? run.pol.R : null, inl: run.pol ? run.pol.inl : null, polished: true };
+    var t = run.tries[view]; if (t.skip) return { R: null, t: t };
+    var thr = s1.thr / RPX, inl = [];
+    for (var j = 0; j < run.sc.P.length; j++) if (residual(t.R, run.sc.P[j], run.sc.Q[j]) < thr) inl.push(j);
+    return { R: t.R, inl: inl, t: t };
+  }
+  function drawAll1() { drawDisc(); drawGaps(); drawHist(); status1(); }
+  function status1() {
+    var s = shown(), el = $("status1");
+    if (s.polished) {
+      el.textContent = run.pol ? "Polished result: Kabsch on " + run.pol.inl.length + " agreers" + (s1.useW ? " with weights" : " without weights") + ", after " + s1.K + " tries (best was try " + (run.tries.indexOf(run.best) + 1) + " with " + run.best.count + " agreers)."
+        : "RANSAC gave up: the best try had fewer than 3 agreers.";
+      return;
+    }
+    var t = s.t, txt = "Try " + (view + 1) + " of " + s1.K + ": drew matches #" + t.a + " and #" + t.b;
+    if (s1.reveal) txt += " (" + (run.sc.bad[t.a] ? "wrong" : "good") + ", " + (run.sc.bad[t.b] ? "wrong" : "good") + ")";
+    if (t.skip) txt += ". Skipped: nearly parallel.";
+    else txt += ". " + (t.mirror ? "Mirror candidate. " : "") + t.count + " agree. Best so far: " + t.bestSoFar + (t.isBest ? " (new best)." : ".");
+    el.textContent = txt;
+  }
+  function drawDisc() {
+    var T = tokens(), c = $("disc"), dm = fit(c), ctx = c.getContext("2d"), w = dm.w, h = dm.h, dpr = dm.dpr;
+    ctx.clearRect(0, 0, w, h);
+    var cx = w / 2, cy = h / 2, rad = Math.min(w, h) * 0.46, sc = run.sc, s = shown();
+    function im(v) { return [cx + rad * v[0], cy - rad * v[1]]; }
+    ctx.fillStyle = T.surface; ctx.beginPath(); ctx.arc(cx, cy, rad, 0, 7); ctx.fill();
+    ring(ctx, cx, cy, rad, T.muted, 1.2 * dpr);
+    ring(ctx, cx, cy, rad * INNER, T.line, 1.2 * dpr, [5 * dpr, 4 * dpr]);
+    var inSet = {}; if (s.inl) s.inl.forEach(function (i) { inSet[i] = true; });
+    for (var i = 0; i < sc.P.length; i++) {
+      var a = im(sc.P[i]), b = im(sc.Q[i]), wrong = s1.reveal && sc.bad[i];
+      arrow(ctx, a[0], a[1], b[0], b[1], wrong ? T.warn : T.qb, 1.3 * dpr, 6 * dpr);
+    }
+    for (i = 0; i < sc.P.length; i++) {
+      var q = im(sc.Q[i]);
+      if (s.inl && inSet[i]) dot(ctx, q[0], q[1], 3.6 * dpr, T.fit);
+      else ring(ctx, q[0], q[1], 3.4 * dpr, T.muted, 1.2 * dpr);
+    }
+    if (s.t) {
+      [s.t.a, s.t.b].forEach(function (k, n) {
+        var a = im(sc.P[k]), b = im(sc.Q[k]);
+        ring(ctx, a[0], a[1], 9 * dpr, T.ui, 2.2 * dpr); ring(ctx, b[0], b[1], 9 * dpr, T.ui, 2.2 * dpr);
+        ctx.font = "600 " + 12 * dpr + "px " + T.mono; ctx.fillStyle = T.ui; ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+        ctx.fillText(String(n + 1), b[0] + 9 * dpr, b[1] - 6 * dpr);
+      });
+    }
+    ctx.font = "500 " + 11 * dpr + "px " + T.mono; ctx.fillStyle = T.muted; ctx.textAlign = "left"; ctx.textBaseline = "top";
+    ctx.fillText("disc radius 267 px · dashed: inner 70%", 8 * dpr, 8 * dpr);
+    if (s.inl) { ctx.textBaseline = "bottom"; ctx.fillStyle = T.fit; ctx.fillText(s.inl.length + " of " + sc.P.length + " agree", 8 * dpr, h - 8 * dpr); }
+  }
+  function drawGaps() {
+    var T = tokens(), c = $("gaps"), dm = fit(c), ctx = c.getContext("2d"), w = dm.w, h = dm.h, dpr = dm.dpr, sc = run.sc, s = shown();
+    ctx.clearRect(0, 0, w, h);
+    var cx = w / 2, cy = h / 2, half = Math.min(w, h) * 0.44, S = Math.max(12, 3 * s1.thr), k = half / S;
+    // grid
+    for (var g = -S; g <= S + 1e-9; g += S / 4) {
+      line(ctx, cx + g * k, cy - half, cx + g * k, cy + half, T.line, 1 * dpr);
+      line(ctx, cx - half, cy + g * k, cx + half, cy + g * k, T.line, 1 * dpr);
+    }
+    ctx.font = "400 " + 10.5 * dpr + "px " + T.mono; ctx.fillStyle = T.muted; ctx.textAlign = "center"; ctx.textBaseline = "top";
+    [-S, -S / 2, 0, S / 2, S].forEach(function (v) { ctx.fillText((v > 0 ? "+" : "") + (Math.round(v * 10) / 10) + "", cx + v * k, cy + half + 4 * dpr); });
+    ring(ctx, cx, cy, s1.thr * k, T.ui, 2 * dpr, [5 * dpr, 4 * dpr]);
+    ctx.fillStyle = T.ui; ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+    ctx.fillText(s1.thr.toFixed(1) + " px", cx + s1.thr * k * 0.72 + 4 * dpr, cy - s1.thr * k * 0.72);
+    if (!s.R) {
+      ctx.fillStyle = T.muted; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = "500 " + 12 * dpr + "px " + T.mono;
+      ctx.fillText(s.t ? "skipped: nearly parallel" : "no result", cx, cy - half * 0.6); return;
+    }
+    var thr = s1.thr / RPX, out = 0;
+    for (var i = 0; i < sc.P.length; i++) {
+      var rp = mv(s.R, sc.P[i]), q = sc.Q[i], a = residual(s.R, sc.P[i], q) * RPX;
+      var dx = q[0] - rp[0], dy = q[1] - rp[1], L = Math.hypot(dx, dy) || 1, gx = dx / L * a, gy = dy / L * a;
+      var clip = Math.max(Math.abs(gx), Math.abs(gy)) > S;
+      if (clip) { var f = S / Math.max(Math.abs(gx), Math.abs(gy)); gx *= f; gy *= f; out++; }
+      var X = cx + gx * k, Y = cy - gy * k, inside = a < s1.thr, wrong = s1.reveal && sc.bad[i];
+      var col = inside ? T.fit : (wrong ? T.warn : T.muted);
+      if (wrong) { var e = 3.6 * dpr; line(ctx, X - e, Y - e, X + e, Y + e, col, 1.8 * dpr); line(ctx, X - e, Y + e, X + e, Y - e, col, 1.8 * dpr); }
+      else if (inside) dot(ctx, X, Y, 3.2 * dpr, col); else ring(ctx, X, Y, 3.2 * dpr, col, 1.3 * dpr);
+    }
+    ctx.font = "500 " + 11 * dpr + "px " + T.mono; ctx.fillStyle = T.muted; ctx.textAlign = "left"; ctx.textBaseline = "top";
+    ctx.fillText("● good  × wrong" + (out ? "  · " + out + " off the edge" : ""), 8 * dpr, 8 * dpr);
+  }
+  var histGeo = null;
+  function drawHist() {
+    var T = tokens(), c = $("hist"), dm = fit(c), ctx = c.getContext("2d"), w = dm.w, h = dm.h, dpr = dm.dpr, tr = run.tries, n = run.sc.P.length;
+    ctx.clearRect(0, 0, w, h);
+    var ml = 36 * dpr, mr = 10 * dpr, mt_ = 10 * dpr, mb = 22 * dpr, pw = w - ml - mr, ph = h - mt_ - mb;
+    var X = function (i) { return ml + (tr.length > 1 ? i / (tr.length - 1) : 0.5) * pw; }, Y = function (v) { return mt_ + ph - v / n * ph; };
+    histGeo = { ml: ml, pw: pw, dpr: dpr };
+    ctx.font = "400 " + 10.5 * dpr + "px " + T.mono; ctx.fillStyle = T.muted;
+    [0, 0.5, 1].forEach(function (f) { line(ctx, ml, Y(f * n), ml + pw, Y(f * n), T.line, 1 * dpr); ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(Math.round(f * n), ml - 5 * dpr, Y(f * n)); });
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (f) { var i = Math.round(f * (tr.length - 1)); ctx.fillText("try " + (i + 1), Math.min(Math.max(X(i), ml + 22 * dpr), ml + pw - 22 * dpr), mt_ + ph + 5 * dpr); });
+    var good = run.sc.bad.filter(function (b) { return !b; }).length;
+    line(ctx, ml, Y(good), ml + pw, Y(good), T.ui, 1.2 * dpr, [4 * dpr, 4 * dpr]);
+    tr.forEach(function (t, i) { if (!t.skip) dot(ctx, X(i), Y(t.count), (tr.length > 300 ? 1.7 : 2.4) * dpr, t.mirror ? T.warn : T.muted); });
+    ctx.strokeStyle = T.fit; ctx.lineWidth = 2 * dpr; ctx.beginPath();
+    tr.forEach(function (t, i) { var y = Y(t.bestSoFar); if (i) ctx.lineTo(X(i), y); else ctx.moveTo(X(i), y); });
+    ctx.stroke();
+    if (view >= 0) { line(ctx, X(view), mt_, X(view), mt_ + ph, T.ink, 1.5 * dpr); var t = tr[view]; if (!t.skip) ring(ctx, X(view), Y(t.count), 5 * dpr, T.ink, 1.8 * dpr); }
+  }
+  function readout1() {
+    var sc = run.sc, pol = run.pol, nGood = sc.bad.filter(function (b) { return !b; }).length, nBad = sc.P.length - nGood;
+    if (pol) {
+      var g = 0, b = 0; pol.inl.forEach(function (i) { if (sc.bad[i]) b++; else g++; });
+      $("r1-good").textContent = g + " of " + nGood;
+      $("r1-bad").textContent = b + " of " + nBad;
+      $("r1-err").textContent = rotErr(pol.R, sc.R).toFixed(3) + "°" + (pol.mirror ? " (mirror!)" : "");
+      $("r1-err").className = pol.mirror ? "bad" : "good";
+    } else { ["r1-good", "r1-bad"].forEach(function (id) { $(id).textContent = "—"; }); $("r1-err").textContent = "failed"; $("r1-err").className = "bad"; }
+    var pk = run.plain;
+    $("r1-plain").textContent = pk ? rotErr(pk.R, sc.R).toFixed(3) + "°" : "—";
+    var mir = 0, sk = 0; run.tries.forEach(function (t) { if (t.skip) sk++; else if (t.mirror) mir++; });
+    $("r1-mir").textContent = mir + " / " + sk + " of " + run.tries.length;
+  }
+  function setView(v) { view = v; drawAll1(); }
+  function stopPlay() { if (playing) { cancelAnimationFrame(playing); playing = null; $("play1").textContent = "Play tries"; } }
+  function play() {
+    if (playing) { stopPlay(); return; }
+    if (view < 0 || view >= run.tries.length - 1) view = -1;
+    $("play1").textContent = "Pause";
+    var last = 0;
+    function step(ts) {
+      var i = view + 1, delay = i < 25 ? 220 : 16, jump = i < 25 ? 1 : Math.max(1, Math.round(run.tries.length / 120));
+      if (ts - last >= delay) { last = ts; view = Math.min(run.tries.length - 1, view + jump); drawAll1(); }
+      if (view >= run.tries.length - 1) { stopPlay(); return; }
+      playing = requestAnimationFrame(step);
+    }
+    playing = requestAnimationFrame(step);
+  }
+  function trials1() {
+    var plain = [], now = [], wt = [], fail = 0, N = 200;
+    for (var t = 0; t < N; t++) {
+      var sc = makeScene(s1, 500009 + t * 7717 + s1.seed * 13), rnd = mulberry32(t * 97 + 3);
+      var tr = runTries(sc, s1, rnd), pk = plainKabsch(sc, s1, rnd);
+      if (pk && !pk.mirror) plain.push(rotErr(pk.R, sc.R));
+      var p0 = polish(sc, s1, tr.best, false, rnd), p1 = polish(sc, s1, tr.best, true, rnd);
+      if (!p1) { fail++; continue; }
+      if (p0 && !p0.mirror) now.push(rotErr(p0.R, sc.R));
+      if (!p1.mirror) wt.push(rotErr(p1.R, sc.R));
+      if (p1.mirror || rotErr(p1.R, sc.R) > 1) fail++;
+    }
+    function f(v) { return isFinite(v) ? v.toFixed(3) + "°" : "—"; }
+    $("t-plain").textContent = f(median(plain)); $("t-now").textContent = f(median(now)); $("t-w").textContent = f(median(wt));
+    $("t-fail").textContent = fail + " of " + N;
+    $("trialmsg").textContent = s1.n + " matches, " + s1.outl + "% wrong, " + s1.noise + " px error, " + s1.thr + " px threshold, " + s1.K + " tries" + (s1.guard ? "" : ", no guard");
+  }
+  function clearTrials() { ["t-plain", "t-now", "t-w", "t-fail"].forEach(function (id) { $(id).textContent = "—"; }); $("trialmsg").textContent = "Settings changed. Run again to update."; }
+  function bind1() {
+    function sl(id, key, fmtv) {
+      var el = $(id), o = $(id + "o");
+      el.addEventListener("input", function () { s1[key] = +el.value; o.textContent = fmtv(+el.value); recompute(); clearTrials(); clearSweep(); });
+    }
+    sl("n1", "n", function (v) { return v; }); sl("out1", "outl", function (v) { return v + "%"; });
+    sl("nz1", "noise", function (v) { return v.toFixed(1) + " px"; }); sl("thr1", "thr", function (v) { return v.toFixed(1) + " px"; });
+    sl("ang1", "ang", function (v) { return v + "°"; }); sl("k1", "K", function (v) { return v; });
+    $("guard1").addEventListener("change", function (e) { s1.guard = e.target.checked; recompute(); clearTrials(); });
+    $("w1").addEventListener("change", function (e) { s1.useW = e.target.checked; recompute(); clearTrials(); });
+    $("rev1").addEventListener("change", function (e) { s1.reveal = e.target.checked; drawAll1(); });
+    $("prev1").addEventListener("click", function () { stopPlay(); setView(view < 0 ? run.tries.length - 1 : Math.max(0, view - 1)); });
+    $("next1").addEventListener("click", function () { stopPlay(); setView(view < 0 ? 0 : Math.min(run.tries.length - 1, view + 1)); });
+    $("best1").addEventListener("click", function () { stopPlay(); setView(Math.max(0, run.tries.indexOf(run.best))); });
+    $("final1").addEventListener("click", function () { stopPlay(); setView(-1); });
+    $("play1").addEventListener("click", play);
+    $("new1").addEventListener("click", function () { s1.seed++; recompute(); });
+    $("trial1").addEventListener("click", function () { $("trialmsg").textContent = "Running…"; setTimeout(trials1, 20); });
+    $("hist").addEventListener("click", function (e) {
+      if (!histGeo) return; var r = e.currentTarget.getBoundingClientRect(), k = e.currentTarget.width / r.width;
+      var x = ((e.clientX - r.left) * k - histGeo.ml) / histGeo.pw; stopPlay();
+      setView(Math.max(0, Math.min(run.tries.length - 1, Math.round(x * (run.tries.length - 1)))));
+    });
+  }
+
+  /* ============================================================ threshold sweep */
+  var THRS = [0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 13, 16, 20], sweepRes = null;
+  function clearSweep() { sweepRes = null; drawSweep(); $("sweepmsg").textContent = "Settings changed. Sweep again to update."; }
+  function sweep() {
+    var res = [], ti = 0, TR = 20; $("sweep").disabled = true;
+    function next() {
+      var o = Object.assign({}, s1, { thr: THRS[ti], K: 200 }), kept = 0, nGood = 0, let_ = 0, nBad = 0, errs = [];
+      for (var t = 0; t < TR; t++) {
+        var sc = makeScene(o, 300007 + t * 7717 + s1.seed * 13), rnd = mulberry32(t * 53 + 11);
+        var tr = runTries(sc, o, rnd), pol = polish(sc, o, tr.best, s1.useW, rnd);
+        var g = sc.bad.filter(function (b) { return !b; }).length; nGood += g; nBad += sc.P.length - g;
+        if (!pol) { errs.push(90); continue; }
+        pol.inl.forEach(function (i) { if (sc.bad[i]) let_++; else kept++; });
+        errs.push(pol.mirror ? 90 : rotErr(pol.R, sc.R));
+      }
+      res.push({ thr: THRS[ti], kept: nGood ? kept / nGood : NaN, let_: nBad ? let_ / nBad : NaN, err: median(errs) });
+      ti++; $("sweepmsg").textContent = "Threshold " + ti + " of " + THRS.length + "…";
+      sweepRes = res; drawSweep();
+      if (ti < THRS.length) setTimeout(next, 0);
+      else { $("sweep").disabled = false; $("sweepmsg").textContent = "20 scenes per threshold: " + s1.n + " matches, " + s1.outl + "% wrong, " + s1.noise + " px error."; }
+    }
+    setTimeout(next, 20);
+  }
+  function sweepAxes(c, T, ymax, ylab, fmtY) {
+    var dm = fit(c), ctx = c.getContext("2d"), w = dm.w, h = dm.h, dpr = dm.dpr;
+    ctx.clearRect(0, 0, w, h);
+    var ml = 50 * dpr, mr = 24 * dpr, mt_ = 10 * dpr, mb = 24 * dpr, pw = w - ml - mr, ph = h - mt_ - mb;
+    var lx0 = Math.log(0.5), lx1 = Math.log(20);
+    var X = function (t) { return ml + (Math.log(t) - lx0) / (lx1 - lx0) * pw; }, Y = function (v) { return mt_ + ph - Math.min(v, ymax) / ymax * ph; };
+    ctx.font = "400 " + 10.5 * dpr + "px " + T.mono; ctx.fillStyle = T.muted;
+    [0, 0.5, 1].forEach(function (f) { line(ctx, ml, Y(f * ymax), ml + pw, Y(f * ymax), T.line, 1 * dpr); ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(fmtY(f * ymax), ml - 5 * dpr, Y(f * ymax)); });
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    [0.5, 1, 2, 3, 5, 10, 20].forEach(function (t) { ctx.fillText(t + " px", Math.max(X(t), ml + 16 * dpr), mt_ + ph + 5 * dpr); });
+    line(ctx, X(s1.thr), mt_, X(s1.thr), mt_ + ph, T.ui, 1.5 * dpr);
+    var r95 = 2.45 * s1.noise; if (r95 >= 0.5 && r95 <= 20) line(ctx, X(r95), mt_, X(r95), mt_ + ph, T.muted, 1.2 * dpr, [3 * dpr, 4 * dpr]);
+    return { ctx: ctx, X: X, Y: Y, dpr: dpr, w: w, h: h };
+  }
+  function drawSweep() {
+    var T = tokens();
+    var a = sweepAxes($("sw1"), T, 1, "%", function (v) { return Math.round(v * 100) + "%"; });
+    var emax = 0; if (sweepRes) sweepRes.forEach(function (r) { if (r.err < 90) emax = Math.max(emax, r.err); });
+    emax = Math.max(0.05, Math.ceil(emax * 1.15 * 20) / 20);
+    var b = sweepAxes($("sw2"), T, emax, "°", function (v) { return v.toFixed(2) + "°"; });
+    if (!sweepRes) {
+      [a, b].forEach(function (g) { g.ctx.font = "500 " + 12 * g.dpr + "px " + T.mono; g.ctx.fillStyle = T.muted; g.ctx.textAlign = "center"; g.ctx.textBaseline = "middle"; g.ctx.fillText("press Sweep the threshold", g.w / 2, g.h / 2 - 8 * g.dpr); });
+      return;
+    }
+    function curve(g, key, col) {
+      g.ctx.strokeStyle = col; g.ctx.lineWidth = 2 * g.dpr; g.ctx.beginPath();
+      sweepRes.forEach(function (r, i) { var x = g.X(r.thr), y = g.Y(r[key]); if (i) g.ctx.lineTo(x, y); else g.ctx.moveTo(x, y); });
+      g.ctx.stroke(); sweepRes.forEach(function (r) { dot(g.ctx, g.X(r.thr), g.Y(r[key]), 2.8 * g.dpr, col); });
+    }
+    curve(a, "kept", T.fit); if (s1.outl > 0) curve(a, "let_", T.warn); curve(b, "err", T.ink);
+  }
+
+  /* ============================================================ odds */
+  var kOdds = 400;
+  function drawOdds() {
+    var T = tokens(), c = $("odds"), dm = fit(c), ctx = c.getContext("2d"), w = dm.w, h = dm.h, dpr = dm.dpr;
+    ctx.clearRect(0, 0, w, h);
+    var ml = 46 * dpr, mr = 12 * dpr, mt_ = 12 * dpr, mb = 24 * dpr, pw = w - ml - mr, ph = h - mt_ - mb;
+    var X = function (e) { return ml + e * pw; }, Y = function (p) { return mt_ + ph - p * ph; };
+    ctx.font = "400 " + 10.5 * dpr + "px " + T.mono; ctx.fillStyle = T.muted;
+    [0, 0.5, 1].forEach(function (f) { line(ctx, ml, Y(f), ml + pw, Y(f), T.line, 1 * dpr); ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(Math.round(f * 100) + "%", ml - 5 * dpr, Y(f)); });
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (e) { ctx.fillText(Math.round(e * 100) + "% good", Math.min(Math.max(X(e), ml + 30 * dpr), ml + pw - 30 * dpr), mt_ + ph + 5 * dpr); });
+    [["ORB 71%", 0.71], ["SIFT 92%", 0.92], ["KLT 98%", 0.98]].forEach(function (m, i) {
+      line(ctx, X(m[1]), mt_, X(m[1]), mt_ + ph, T.line, 1.2 * dpr, [3 * dpr, 3 * dpr]);
+      ctx.fillStyle = T.muted; ctx.textAlign = "right"; ctx.textBaseline = "top"; ctx.fillText(m[0], X(m[1]) - 3 * dpr, Y(0.42) + i * 14 * dpr);
+    });
+    [[1, T.fit], [0.5, T.warn]].forEach(function (g) {
+      ctx.strokeStyle = g[1]; ctx.lineWidth = 2.2 * dpr; ctx.beginPath();
+      for (var i = 0; i <= 200; i++) { var e = i / 200, p = 1 - Math.pow(1 - g[0] * e * e, kOdds); if (i) ctx.lineTo(X(e), Y(p)); else ctx.moveTo(X(e), Y(p)); }
+      ctx.stroke();
+    });
+    function need(g) { return Math.sqrt((1 - Math.pow(0.001, 1 / kOdds)) / g); }
+    $("o-g").textContent = (need(1) * 100).toFixed(1) + "%";
+    $("o-ng").textContent = (need(0.5) * 100).toFixed(1) + "%";
+  }
+  function bindOdds() { var el = $("kodds"); el.addEventListener("input", function () { kOdds = +el.value; $("koddso").textContent = el.value; drawOdds(); }); }
+
+  /* ------------------------------------------------------------ boot */
+  function redrawAll() { if (run) drawAll1(); drawSweep(); drawOdds(); }
+  bind1(); bindOdds(); recompute(); drawSweep(); drawOdds();
+  $("sweep").addEventListener("click", sweep);
+  if (window.ResizeObserver) new ResizeObserver(function () { redrawAll(); }).observe(document.querySelector(".wrap"));
+  if (window.matchMedia) { var mq = window.matchMedia("(prefers-color-scheme: dark)"); if (mq.addEventListener) mq.addEventListener("change", redrawAll); }
+  new MutationObserver(redrawAll).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  window.__ransac = { s1: s1, makeScene: makeScene, runTries: runTries, polish: polish, rotErr: rotErr, mulberry32: mulberry32, kabsch: kabsch, residual: residual, RPX: RPX, run: function () { return run; } };
+})();
+</script>
