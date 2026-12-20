@@ -6,7 +6,7 @@ import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
-from task2.main import centroid_trajectory
+from centroid_trajectory_height.main import centroid_trajectory
 
 video = PROJECT_ROOT.parent / "videos" / "tradjectory.mp4"
 output = PROJECT_ROOT / "results" / "centroid_trajectory.png"

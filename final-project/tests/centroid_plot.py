@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 # Add source to path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 # Import functions from module
-from task2.main import fit_ellipse, moments_centroid
+from centroid_trajectory_height.main import fit_ellipse, moments_centroid
 
 # Load mask
 mask = cv2.imread(sys.argv[1], cv2.IMREAD_GRAYSCALE)

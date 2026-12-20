@@ -21,9 +21,9 @@ The sphere centre and radius come from --centre:
               the projection of the sphere's 3D centre, radius f tan alpha.
               Corrects the perspective offset of the 2D centres (default)
     tracker   AOTracker ellipse centre, mean semi-axis
-    moments   task2.moments_centroid of the tracker mask, radius of the
+    moments   centroid_trajectory_height.moments_centroid of the tracker mask, radius of the
               circle with the mask's area (as pipeline.py does for Task 2)
-    ellipse   task2.fit_ellipse of the tracker mask, mean semi-axis
+    ellipse   centroid_trajectory_height.fit_ellipse of the tracker mask, mean semi-axis
 
 The camera model is chosen with --camera (add it to the command below).
 The calibration was captured at 640x480 and the video is 1280x800, so K is
@@ -70,7 +70,7 @@ cv2.setUseOptimized(True)
 cv2.setNumThreads(_CORES)
 
 from rotation.time_budget import FOCAL, VIDEO, AOTracker, Calib, _globe, sphere_from_silhouette  # noqa: E402
-from task2.main import fit_ellipse, moments_centroid  # noqa: E402
+from centroid_trajectory_height.main import fit_ellipse, moments_centroid  # noqa: E402
 from rotation.compare_trackers import (  # noqa: E402
     FB_THR,
     INNER,

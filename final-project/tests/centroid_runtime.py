@@ -5,7 +5,7 @@ from pathlib import Path
 import cv2
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from task2.main import fit_ellipse, moments_centroid
+from centroid_trajectory_height.main import fit_ellipse, moments_centroid
 
 
 def compare_runtimes():

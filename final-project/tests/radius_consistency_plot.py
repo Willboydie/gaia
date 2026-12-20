@@ -9,7 +9,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from image_segmentation.tracker import AOTracker  # noqa: E402
-from task4a.main import measure_radius_consistency  # noqa: E402
+from diameter.main import measure_radius_consistency  # noqa: E402
 
 
 def _radius_figure(stats: dict) -> np.ndarray:
