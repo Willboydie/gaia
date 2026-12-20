@@ -44,8 +44,8 @@ def _radius_figure(stats: dict) -> np.ndarray:
         f"Relative standard deviation: {relative_std:.2f}%",
     )
     for line, text in enumerate(details):
-        cv2.putText(canvas, text, (45, 580 + line * 36),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, (35, 35, 35), 2, cv2.LINE_AA)
+        cv2.putText(canvas, text, (45, 565 + line * 44),
+                    cv2.FONT_HERSHEY_SIMPLEX, 1.2, (35, 35, 35), 3, cv2.LINE_AA)
     return canvas
 
 

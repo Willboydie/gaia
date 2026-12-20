@@ -4,7 +4,8 @@ import cv2
 import matplotlib.pyplot as plt
 
 # Add source to path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
 # Import functions from module
 from centroid_trajectory_height.main import fit_ellipse, moments_centroid
 
@@ -25,27 +26,29 @@ x_ellipse, y_ellipse = ellipse[0]
 image = cv2.cvtColor(mask, cv2.COLOR_GRAY2RGB)
 # Draw ellipse
 cv2.ellipse(image, ellipse, (0, 255, 0), 8)
-plt.imshow(image)
+fig, ax = plt.subplots(figsize=(12, 7.5))
+ax.imshow(image)
 # Centroid Marker
-plt.scatter(x_moments, y_moments, color="red", marker="x")
-plt.scatter(x_ellipse, y_ellipse, color="blue", marker="x")
+ax.scatter(x_moments, y_moments, color="red", marker="x", s=250, linewidths=4)
+ax.scatter(x_ellipse, y_ellipse, color="blue", marker="x", s=250, linewidths=4)
 # Centroid location annotation
-plt.annotate(f"Moments: ({x_moments:.0f}, {y_moments:.0f})",
-             (x_moments, y_moments), xytext=(5, -15),
-             textcoords="offset points", color="red", fontsize=18)
-plt.annotate(f"Ellipse: ({x_ellipse:.0f}, {y_ellipse:.0f})",
-             (x_ellipse, y_ellipse), xytext=(5, 15),
-             textcoords="offset points", color="blue", fontsize=18)
+label_style = {"transform": ax.transAxes, "va": "top", "ha": "right", "fontsize": 36,
+               "bbox": {"facecolor": "white", "alpha": 0.8, "edgecolor": "none"}}
+ax.text(0.94, 0.98, f"Moments: ({x_moments:.0f}, {y_moments:.0f})",
+        color="red", **label_style)
+ax.text(0.94, 0.84, f"Ellipse: ({x_ellipse:.0f}, {y_ellipse:.0f})",
+        color="blue", **label_style)
 # Title
 image_name = Path(sys.argv[1]).name
-plt.title(f"Mask {image_name}", fontsize=18)
+ax.set_title(f"Mask {image_name}", fontsize=42)
 # X and Y labels
-plt.xlabel(f"{mask.shape[1]} px", fontsize=18)
-plt.ylabel(f"{mask.shape[0]} px", fontsize=18)
+ax.set_xlabel(f"{mask.shape[1]} px", fontsize=32)
+ax.set_ylabel(f"{mask.shape[0]} px", fontsize=32)
 # Remove axes
-axes = plt.gca()
-axes.set_xticks([])
-axes.set_yticks([])
+ax.set_xticks([])
+ax.set_yticks([])
 # Save plot
-plt.tight_layout(pad=0.5)
-plt.savefig(f"results/centroid_plot_{image_name}", bbox_inches="tight", pad_inches=0.05)
+fig.tight_layout(pad=0.5)
+output_dir = PROJECT_ROOT / "results"
+output_dir.mkdir(parents=True, exist_ok=True)
+fig.savefig(output_dir / f"centroid_plot_{image_name}", bbox_inches="tight", pad_inches=0.05)
