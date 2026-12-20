@@ -1,13 +1,35 @@
 from pathlib import Path
+from typing import TypedDict
 
 import cv2
 import numpy as np
 
 
+class RadiusConsistency(TypedDict):
+    centroid_px: tuple[float, float]
+    radii_px: np.ndarray
+    mean_radius_px: float
+    radius_min_px: float
+    radius_max_px: float
+    radius_range_px: float
+    std_radius_px: float
+
+
+class DiameterEstimate(TypedDict):
+    left_centroid_px: tuple[float, float]
+    right_centroid_px: tuple[float, float]
+    disparity_px: float
+    left_diameter_px: float
+    right_diameter_px: float
+    mean_diameter_px: float
+    depth_m: float
+    diameter_m: float
+
+
 def measure_radius_consistency(
     mask: np.ndarray,
     num_rays: int = 360,
-) -> dict[str, tuple[float, float] | float | np.ndarray]:
+) -> RadiusConsistency:
     """Measure centroid-to-boundary radii for a solid, star-shaped mask."""
     if mask.ndim != 2:
         raise ValueError("mask must be a 2D array")
@@ -56,10 +78,56 @@ def measure_radius_consistency(
     }
 
 
+def estimate_diameter(
+    left_mask: np.ndarray,
+    right_mask: np.ndarray,
+    focal_length_px: float,
+    baseline_m: float,
+    num_rays: int = 360,
+) -> DiameterEstimate:
+    """Estimate sphere diameter using its angular silhouette and stereo depth.
+
+    The centroid disparity gives depth Z = fB/d; the silhouette gives the
+    half-angle atan(diameter_px / (2f)), so the sphere diameter is 2Z sin(angle).
+    """
+    if left_mask.shape != right_mask.shape:
+        raise ValueError("left and right masks must have the same shape")
+    if not np.isfinite(focal_length_px) or focal_length_px <= 0:
+        raise ValueError("focal_length_px must be finite and positive")
+    if not np.isfinite(baseline_m) or baseline_m <= 0:
+        raise ValueError("baseline_m must be finite and positive")
+
+    left_stats = measure_radius_consistency(left_mask, num_rays)
+    right_stats = measure_radius_consistency(right_mask, num_rays)
+    left_centroid = left_stats["centroid_px"]
+    right_centroid = right_stats["centroid_px"]
+    disparity_px = left_centroid[0] - right_centroid[0]
+    if disparity_px <= 0:
+        raise ValueError("left centroid must have greater x than right centroid")
+
+    left_diameter_px = 2 * left_stats["mean_radius_px"]
+    right_diameter_px = 2 * right_stats["mean_radius_px"]
+    mean_diameter_px = (left_diameter_px + right_diameter_px) / 2
+    depth_m = focal_length_px * baseline_m / disparity_px
+    angular_radius = np.arctan(mean_diameter_px / (2 * focal_length_px))
+    diameter_m = 2 * depth_m * np.sin(angular_radius)
+
+    return {
+        "left_centroid_px": left_centroid,
+        "right_centroid_px": right_centroid,
+        "disparity_px": float(disparity_px),
+        "left_diameter_px": left_diameter_px,
+        "right_diameter_px": right_diameter_px,
+        "mean_diameter_px": mean_diameter_px,
+        "depth_m": float(depth_m),
+        "diameter_m": float(diameter_m),
+    }
+
+
 def analyze_image_radius_consistency(
     image_path: str | Path,
     num_rays: int = 360,
-) -> dict[str, tuple[float, float] | float | np.ndarray]:
+) -> RadiusConsistency:
     """Load an image, segment its object mask, and measure its radial consistency."""
     image_path = Path(image_path)
     image = cv2.imread(str(image_path))
