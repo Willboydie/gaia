@@ -175,8 +175,10 @@ def run_reconstruction(image_path, run_dir, max_num_features, max_image_size,
 
     # Stage 3: incremental mapping
     stage_start = time.perf_counter()
+    mapping_options = pycolmap.IncrementalPipelineOptions()
+    mapping_options.num_threads = NUM_THREADS
     reconstructions = pycolmap.incremental_mapping(
-        str(database_path), str(image_path), str(sfm_dir)
+        str(database_path), str(image_path), str(sfm_dir), options=mapping_options
     )
     mapping_time = time.perf_counter() - stage_start
 

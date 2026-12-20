@@ -88,24 +88,32 @@ def choose_reference_image_name(reconstructions):
     return common_names[len(common_names) // 2]
 
 
-def render_views(reconstruction, reference_image_name):
+def render_views(reconstruction, reference_image_name, reference_view=None, point_transform=None):
     """
     Projects the point cloud into the reference camera, rotated by each view angle.
 
     Args:
         reconstruction: pycolmap.Reconstruction to render
         reference_image_name: name of the image whose pose defines the view
+        reference_view: optional (cam_from_world 3x4 matrix, pycolmap.Camera) taken from
+            another model, used instead of looking the image up in this one
+        point_transform: optional function applied to the Nx3 world points first,
+            e.g. to move them into another model's coordinate frame
 
     Returns:
         list of (pixel_xy, colours, image_width, image_height) per view angle
     """
-    # Look up the reference image (fall back to any registered image)
-    registered_images = [image for image in reconstruction.images.values() if is_registered(image)]
-    reference_image = next(
-        (image for image in registered_images if image.name == reference_image_name),
-        registered_images[len(registered_images) // 2],
-    )
-    camera = reconstruction.cameras[reference_image.camera_id]
+    if reference_view is not None:
+        cam_from_world, camera = reference_view
+    else:
+        # Look up the reference image (fall back to any registered image)
+        registered_images = [image for image in reconstruction.images.values() if is_registered(image)]
+        reference_image = next(
+            (image for image in registered_images if image.name == reference_image_name),
+            registered_images[len(registered_images) // 2],
+        )
+        camera = reconstruction.cameras[reference_image.camera_id]
+        cam_from_world = get_cam_from_world_matrix(reference_image)
     calibration_matrix = camera.calibration_matrix()
 
     # Gather point positions and colours
@@ -115,8 +123,11 @@ def render_views(reconstruction, reference_image_name):
         np.array([point.color for point in points3D]) / 255.0 * COLOUR_BRIGHTNESS, 0, 1
     )
 
+    # Optionally move the points into another model's frame first
+    if point_transform is not None:
+        world_points = point_transform(world_points)
+
     # Move points into the reference camera's frame
-    cam_from_world = get_cam_from_world_matrix(reference_image)
     camera_points = world_points @ cam_from_world[:, :3].T + cam_from_world[:, 3]
 
     # Remove points behind the camera and depth outliers
