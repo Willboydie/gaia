@@ -1,4 +1,5 @@
-"""Generate radius consistency plots for the rectified radius photos."""
+"""Generate radius consistency plots from one or more images."""
+import argparse
 import sys
 from pathlib import Path
 
@@ -70,10 +71,17 @@ def _side_by_side_figure(image: np.ndarray, mask: np.ndarray, stats: dict) -> np
 
 
 def main() -> None:
-    photo_dir = PROJECT_ROOT.parent / "photos"
-    image_paths = sorted(photo_dir.glob("radius*_rect.jpg"))
-    if not image_paths:
-        raise FileNotFoundError(f"No rectified radius photos found in {photo_dir}")
+    parser = argparse.ArgumentParser(
+        description="Generate radius consistency plots for one or more images."
+    )
+    parser.add_argument(
+        "images",
+        nargs="+",
+        type=Path,
+        metavar="IMAGE",
+        help="image path(s) to segment and analyse",
+    )
+    image_paths = parser.parse_args().images
 
     output_dir = PROJECT_ROOT / "results"
     output_dir.mkdir(parents=True, exist_ok=True)

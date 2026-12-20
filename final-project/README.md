@@ -142,9 +142,12 @@ smoke test. Generated arrays and figures are placed under `rotation/out/`.
 ```bash
 python3 tests/height_test.py
 python3 tests/diameter_test.py
-python3 tests/radius_consistency_plot.py
+python3 tests/radius_consistency_plot.py path/to/image.jpg
+python3 tests/radius_consistency_plot.py path/to/image1.jpg path/to/image2.jpg
 ```
 
 These analyses require their source images and calibration/input data. `diameter.main.analyze_image_radius_consistency(path)`
 returns the segmented centroid and sampled radius statistics. The `diameter` package also provides stereo
-diameter estimation.
+diameter estimation. `radius_consistency_plot.py` accepts one or more image paths and saves each plot under
+`results/`; it no longer searches a fixed photo folder. The `moments_centroid(mask)` and `fit_ellipse(mask)`
+functions accept 2D NumPy masks directly and do not read from a fixed folder.
