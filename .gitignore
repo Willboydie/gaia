@@ -1,7 +1,7 @@
 final-project/dataset/
 final-project/tests/__pycache__
 final-project/image_segmentation/__pycache__
-final-project/task2/__pycache__
+final-project/centroid_trajectory_height/__pycache__
 final-project/results/
 /videos
 /photos
@@ -12,8 +12,8 @@ __pycache__/
 /labs/lab3b_dataset
 /labs/panorama/
 
-# Generated rotation arrays over GitHub's 50 MB recommendation (remake them with the commands in
-# final-project/rotation/README.md)
+# Generated rotation arrays over GitHub's 50 MB recommendation (remake them with the Task 3 commands in
+# README.md)
 final-project/rotation/out/lookback/full_rotation_w2s_calibrated_cone.npz
 final-project/rotation/out/lookback/orange_floor6_full_w2s_calibrated_cone.npz
 final-project/rotation/out/lookback/*_600s_w2s_calibrated_cone.npz

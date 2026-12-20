@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from task2.main import get_depth
+from centroid_trajectory_height.main import get_depth
 
 FOCAL_LENGTH_PX = 939.50
 BASELINE_M = 1.1452

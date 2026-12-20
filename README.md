@@ -1,0 +1,150 @@
+# COMP0241 Computer Vision and Sensing — Final Project
+
+This repository contains the final-project code and supporting material for image segmentation, object
+tracking, centroid and depth estimation, angular-velocity estimation, and radius consistency analysis.
+The project code is organized under `final-project/`.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `final-project/image_segmentation/` | Image preprocessing, colour/geometric segmentation, and AO tracking |
+| `final-project/ao_position/` | Apparent-object position and geometry helpers |
+| `final-project/centroid_trajectory_height/` | Task 2 centroid, trajectory, and stereo-height analysis |
+| `final-project/rotation/` | Task 3 angular-velocity pipeline and report analyses |
+| `final-project/diameter/` | Stereo-diameter estimation and radius-consistency analysis |
+| `final-project/tests/` | Evaluation, plotting, tracking, and demonstration scripts |
+| `final-project/results/`, `final-project/rotation/out/` | Generated results and figures |
+
+Run the analysis commands from `final-project/`. Input datasets and large generated outputs may not be
+included, so a fresh checkout may need local input data before all workflows can run.
+
+## Setup
+
+Use Python with the project's scientific-computing dependencies. The Task 3 results were produced with
+Python 3.14. From `final-project/`, install the packages used across the analysis scripts with:
+
+```bash
+python -m pip install numpy scipy opencv-python scikit-learn matplotlib pillow pytest
+```
+
+## Quick start
+
+Run commands from `final-project/`:
+
+```bash
+# Focused segmentation unit tests; do not run interactive tracker demos as a batch.
+python -m pytest tests/segmentation_test.py
+
+# Compare colour, geometric, and combined segmentation.
+python tests/method_comparison.py
+
+# Evaluate all segmentation methods on a small sample.
+python tests/bulk_eval.py --methods all --n 10
+
+# Run the synthetic live tracker (move the mouse; press q to quit).
+python tests/tracker_test_synthetic.py
+```
+
+## Main project workflows
+
+### Segmentation and tracking
+
+The segmentation package combines colour and geometric methods. To evaluate or visualize it:
+
+```bash
+python tests/segmentation_test.py --dataset --n 10 --seed 42
+python tests/segmentation_test.py --dataset --groups Hard --show
+python tests/segmentation_test.py --images path/to/image_or_folder
+python tests/method_comparison.py path/to/image.png
+python tests/method_comparison.py path/to/image.png --params scale=1.05 gmm_t=0.4
+python tests/bulk_eval.py --methods all
+python tests/param_search.py --x scale=0.85:1.15:7 --y w_edge=0.5,1,1.5,2 --metric iou
+```
+
+For the report's combined-method parameter search and final evaluation:
+
+```bash
+python tests/report_tests.py --n 5 --no-apply  # quick check
+python tests/report_tests.py                  # full run
+```
+
+Use `--no-apply` to avoid changing the default parameters. A full run can write
+`image_segmentation/params.json`; remove that generated file to return to the code defaults. Evaluation
+scripts accept options such as `--n`, `--groups`, `--seed`, and `--help`.
+
+Tracker options:
+
+```bash
+python tests/tracker_eval.py
+python tests/tracker_test.py path/to/video.mp4   # omit the path to use a webcam
+python tests/tracker_test_synthetic.py
+```
+
+### Task 2: centroid, trajectory, and height
+
+```bash
+python tests/centroid_plot.py dataset/Dataset_25/Easy/masks/000016.png
+python tests/centroid_runtime.py
+python tests/centroid_trajectory_plot.py
+python tests/trajectory_stats_test.py
+```
+
+The centroid scripts compare moment-based and ellipse-based methods. Consult each script's `--help` for
+options and input requirements.
+
+### Task 3: angular velocity
+
+Run Task 3 modules from `final-project/` using `python -m rotation.<module>`. The pipeline tracks the
+apparent object, maps image features onto a sphere, estimates frame-to-frame rotations, and derives spin
+rate. The required recordings must be supplied locally.
+
+Rebuild figures and tables from available saved runs:
+
+```bash
+python -m rotation.compare_views
+python -m rotation.task3_report_figures
+python -m rotation.klt_drift_figure
+python -m rotation.spin_rate_sway
+python -m rotation.axis_window
+python -m rotation.pipeline_timing table
+python -m rotation.robustness score plot
+```
+
+To reproduce the core pipeline from recordings, first calculate the period, then run the lookback
+pipeline and report figures:
+
+```bash
+python -m rotation.period_check full_rotation.mp4
+python -m rotation.period_check orange_floor6_full.mp4
+python -m rotation.lookback
+python -m rotation.lookback --video orange_floor6_full.mp4 --period 425.3694709418427
+python -m rotation.task3_report_figures
+```
+
+For the 600-second and paired-camera runs, append `--period 600 --tag 600s` to the long recordings'
+`lookback` commands, and use `--camera calibrated-left` for the left-camera clips. Additional analyses:
+
+```bash
+python -m rotation.period_check --compare full_rotation.mp4
+python -m rotation.klt_drift full_rotation
+python -m rotation.klt_drift orange_floor6_full
+python -m rotation.pipeline_timing run
+python -m rotation.robustness all
+python -m rotation.surface_velocity --radius 4.5
+```
+
+The full timing and robustness runs can take a long time. Use `--limit N` with `lookback` for a short
+smoke test. Generated arrays and figures are placed under `rotation/out/`.
+
+### Task 4: height, diameter, and radius consistency
+
+```bash
+python tests/height_test.py
+python tests/diameter_test.py
+python tests/radius_consistency_plot.py
+```
+
+These analyses require their source images and calibration/input data. `diameter.main.analyze_image_radius_consistency(path)`
+returns the segmented centroid and sampled radius statistics. The `diameter` package also provides stereo
+diameter estimation.
